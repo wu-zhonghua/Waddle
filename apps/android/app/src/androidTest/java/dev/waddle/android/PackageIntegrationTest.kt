@@ -1,18 +1,67 @@
 package dev.waddle.android
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.waddle.android.terminal.WaddleRuntime
+import dev.waddle.android.terminal.ShellSession
+import dev.waddle.android.terminal.TerminalWorkspace
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 class PackageIntegrationTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val runtime = WaddleRuntime(context)
+    private fun <T> main(block: () -> T): T {
+        val result = AtomicReference<T>()
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { result.set(block()) }
+        return result.get()
+    }
+
+    private fun awaitPrompt(session: ShellSession, after: Long = -1, seconds: Long = 30) {
+        val deadline = SystemClock.uptimeMillis() + seconds * 1000
+        while (SystemClock.uptimeMillis() < deadline) {
+            if (main { session.promptReady && session.promptEpoch > after }) return
+            SystemClock.sleep(50)
+        }
+        fail("Package terminal did not return to prompt")
+    }
+
+    /** Cache in two live PTYs, remove in the first, then check both and a new PTY. */
+    private fun assertRemovedFromEveryTerminal(command: String, probe: String, remove: String): String {
+        val workspace = main { TerminalWorkspace(context) }
+        val log = File(context.cacheDir, "package-pty-${System.nanoTime()}")
+        fun execute(session: ShellSession, script: String, exit: Int = 0): String {
+            awaitPrompt(session)
+            val epoch = main { session.promptEpoch }
+            main { session.terminal.write("{ $script; } > '${log.path}' 2>&1\r") }
+            awaitPrompt(session, epoch, 300)
+            val output = log.readText()
+            assertEquals(output, exit, main { session.lastExitCode })
+            return output
+        }
+        try {
+            val first = main { workspace.create() }
+            val second = main { workspace.create() }
+            for (session in listOf(first, second)) {
+                assertTrue(execute(session, "$probe && hash -t $command").contains("/p/bin/$command"))
+            }
+            val removal = execute(first, remove)
+            val fresh = main { workspace.create() }
+            for (session in listOf(first, second, fresh)) {
+                val output = execute(session, command, 127)
+                assertTrue(output, output.contains("command not found"))
+                assertFalse(output, output.contains("No such file or directory"))
+            }
+            assertTrue(shell(command, ok = false).contains("command not found"))
+            return removal
+        } finally { main { workspace.closeAll() }; log.delete() }
+    }
     private fun shell(script: String, seconds: Long = 120, ok: Boolean = true): String {
         val log = File(context.cacheDir, "package-test-${System.nanoTime()}.log")
         val process = runtime.command(runtime.executable("bash"), "-c", script).redirectErrorStream(true).redirectOutput(log).start()
@@ -36,6 +85,8 @@ class PackageIntegrationTest {
             File(folder, "downloaded-bash").setExecutable(true)
             File(folder, "script").apply { writeText("#!/usr/bin/env bash\nprintf 'SCRIPT_CHILD_OK'\n"); setExecutable(true) }
             assertTrue(shell("'${folder.path}/downloaded-bash' -c '\"${folder.path}/script\"'").contains("SCRIPT_CHILD_OK"))
+            // Noninteractive child Bash must also recheck its cached command path.
+            assertTrue(shell("PATH='${folder.path}':\$PATH; script; hash -t script; rm '${folder.path}/script'; script", ok=false).contains("command not found"))
             assertTrue(shell("""python - <<'PY'
 import os, subprocess
 path = '${folder.path}/downloaded-bash'
@@ -58,6 +109,9 @@ PY""").contains("SPAWN_OK"))
         // Explicit opt-in, disposable emulator only: exercises install, uninstall and reset.
         assumeTrue(android.os.Build.FINGERPRINT.contains("generic") || android.os.Build.MODEL.contains("SDK"))
         assertTrue(shell("pkg install nodejs ffmpeg ssh zip unzip numpy", 1200).contains("完成"))
+        assertNumpyPipState(runtime, installed = true)
+        assertTrue(shell("pip uninstall -y numpy", ok=false).contains("由 pkg 管理"))
+        shell("python3 -c 'import numpy; assert numpy.arange(5).sum() == 10'")
         assertTrue(shell("node -e 'console.log(6 * 7)' && ssh -V && scp 2>&1 || test $? = 1").contains("42"))
         val folder = File(runtime.home, "package-acceptance-${System.nanoTime()}").apply { mkdirs() }
         try {
@@ -76,7 +130,7 @@ subprocess.run(['zip','roundtrip.zip','文件.txt'],check=True)
 print('PACKAGES_OK')
 PY""").contains("PACKAGES_OK"))
             assertTrue(runtime.installedPackages().contains("nodejs"))
-            assertTrue(shell("pkg uninstall nodejs && ! command -v node", 300).contains("完成"))
+            assertTrue(assertRemovedFromEveryTerminal("node", "node --version", "pkg uninstall nodejs").contains("完成"))
             shell("pkg install nodejs", 300)
             shell("pkg update", 300)
             // Leave installed packages for force-stop/upgrade acceptance. User data sentinel.
@@ -90,9 +144,29 @@ PY""").contains("PACKAGES_OK"))
         assertEquals("preserve-user-file", File(runtime.home, "package-upgrade-marker.txt").readText())
         assertTrue(shell("node -e 'console.log(42)' && python -c 'import numpy; print(numpy.arange(3).sum())' && ffmpeg -version").contains("42"))
         shell("'${runtime.environment().getValue("WADDLE_PACKAGE_PREFIX")}/bin/sh' -c 'python --version'")
+        val pipBefore = shell("python -c \"import importlib.util; print([name for name in ('requests', 'openpyxl') if importlib.util.find_spec(name)])\"")
+        val protected = listOf(File(runtime.config, "auth.json"), File(runtime.home, ".waddlerc")) +
+            File(context.applicationInfo.dataDir, "shared_prefs").listFiles().orEmpty().toList()
+        val saved = protected.filter { it.isFile }.associateWith { it.readBytes() }
+        val npmProject = File(runtime.home, "package-reset-npm-${System.nanoTime()}").apply { mkdirs() }
+        File(npmProject, "package.json").writeText("{\"private\":true}")
+        File(npmProject, "node_modules/probe/index.js").apply { parentFile!!.mkdirs(); writeText("module.exports = 42;") }
         // A damaged metadata file must not prevent recovery.
         File(runtime.environment().getValue("WADDLE_PACKAGE_PREFIX"), ".waddle-packages.json").writeText("broken")
-        shell("pkg reset --yes && ! command -v node && ! command -v ffmpeg")
+        try {
+            val output = assertRemovedFromEveryTerminal("ffmpeg", "ffmpeg -version", "pkg reset --yes")
+            assertTrue(output, output.contains("已清掉下载的软件包和缓存"))
+            for (kept in listOf("用户文件", "pip 库", "npm 项目", "登录", "设置", "自带工具")) assertTrue(output, output.contains(kept))
+            assertFalse(output, output.contains("已装的软件可在任意终端直接使用"))
+            assertFalse(File(runtime.environment().getValue("WADDLE_PACKAGES"), "downloads").exists())
+            assertNumpyPipState(runtime, installed = false)
+            val pipAfter = shell("python -c \"import importlib.util; names=[name for name in ('requests', 'openpyxl') if importlib.util.find_spec(name)]; [__import__(name) for name in names]; print(names)\"")
+            assertEquals(pipBefore, pipAfter)
+            for ((file, bytes) in saved) assertTrue("Reset changed protected user data", file.isFile && bytes.contentEquals(file.readBytes()))
+            assertEquals("{\"private\":true}", File(npmProject, "package.json").readText())
+            assertEquals("module.exports = 42;", File(npmProject, "node_modules/probe/index.js").readText())
+            assertTrue(shell("pkg reset --yes").contains("没有已安装的下载软件包"))
+        } finally { npmProject.deleteRecursively() }
         assertEquals("preserve-user-file", File(runtime.home, "package-upgrade-marker.txt").readText())
         assertTrue(shell("bash --version && git --version && curl --version && rg --version && python --version && pip --version").contains("Python 3.14"))
         if (BuildConfig.BUNDLED_AGENTS) assertTrue(shell("codex --version").contains("codex"))

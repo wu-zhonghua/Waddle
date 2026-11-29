@@ -1,4 +1,5 @@
 import importlib.util
+from contextlib import redirect_stdout
 import io
 import json
 from pathlib import Path
@@ -11,8 +12,28 @@ ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('pkg', ROOT / 'runtime/python/_waddle_pkg.py')
 pkg = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pkg)
+pip_spec = importlib.util.spec_from_file_location('waddle_pip', ROOT / 'runtime/python/_waddle_pip.py')
+waddle_pip = importlib.util.module_from_spec(pip_spec)
+pip_spec.loader.exec_module(waddle_pip)
 
 class PackageTests(unittest.TestCase):
+    def test_numpy_notice_tracks_pkg_metadata_without_changing_it(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict('os.environ', {'WADDLE_PACKAGE_PREFIX': directory}):
+            self.assertIn('请运行 pkg install numpy', waddle_pip.notice())
+            site = Path(directory) / 'lib/python3.14/site-packages'
+            metadata = site / 'numpy-2.5.5.dist-info/METADATA'
+            metadata.parent.mkdir(parents=True)
+            metadata.write_text('Metadata-Version: 2.1\nName: numpy\nVersion: 2.5.5\n')
+            # Metadata alone must not claim that an absent module is installed.
+            self.assertIn('请运行 pkg install numpy', waddle_pip.notice())
+            module = site / 'numpy/__init__.py'
+            module.parent.mkdir(); module.write_text('# fixture')
+            self.assertIn('numpy 2.5.5 已由 pkg 安装，可直接 import numpy', waddle_pip.notice())
+            self.assertNotIn('请运行 pkg install numpy', waddle_pip.notice())
+            self.assertEqual(module.read_text(), '# fixture')
+            module.unlink()
+            self.assertIn('请运行 pkg install numpy', waddle_pip.notice())
+
     def test_catalog_dependency_closure_and_pins(self):
         for abi in ('aarch64', 'x86_64'):
             catalog = json.loads((ROOT / 'runtime/packages' / (abi + '.json')).read_text())
@@ -76,9 +97,23 @@ class PackageTests(unittest.TestCase):
                     with self.assertRaises(ValueError): manager.publish(['zip'])
                 self.assertEqual(manager.prefix.resolve(), previous)
                 (manager.prefix / '.waddle-packages.json').write_text('broken')
-                self.assertEqual(pkg.main(['reset', '--yes']), 0)
+                output = io.StringIO()
+                with redirect_stdout(output), patch.object(pkg.shutil, 'disk_usage', side_effect=AssertionError('reset must not stage an install')):
+                    self.assertEqual(pkg.main(['reset', '--yes']), 0)
+                self.assertIn('已清掉下载的软件包和缓存', output.getvalue())
+                self.assertNotIn('已装的软件可在任意终端直接使用', output.getvalue())
+                self.assertFalse(manager.cache.exists())
+                self.assertFalse(list(manager.root.glob('generation-*')))
+                with redirect_stdout(output):
+                    self.assertEqual(pkg.main(['reset', '--yes']), 0)
+                self.assertIn('没有已安装的下载软件包', output.getvalue())
                 self.assertEqual(manager.state()['roots'], [])
                 self.assertEqual((home / 'user.txt').read_text(), 'keep')
                 self.assertEqual((native / 'bash.so').read_bytes(), b'builtin')
+                for damaged in ('[]', 'null', '{}'):
+                    with redirect_stdout(io.StringIO()):
+                        manager.publish([])
+                        (manager.prefix / '.waddle-packages.json').write_text(damaged)
+                        self.assertEqual(pkg.main(['reset', '--yes']), 0)
 
 if __name__ == '__main__': unittest.main()

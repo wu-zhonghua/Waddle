@@ -41,9 +41,9 @@ Claude 侧用 `/dev` skill（[.claude/skills/dev/SKILL.md](../../.claude/skills/
 
 | 文档 | 标题 | 状态 | 上一份 |
 |---|---|---|---|
-| [2026-11-29-03-android-packages-fixes](2026-11-29-03-android-packages-fixes.md) | 软件包收尾：pkg 装过 numpy 后 pip 提示一致、设备测试照样通过，卸载和全部清掉的提示说清楚（29-01、29-02 没做到的部分） | 待实现 | [2026-11-29-02](2026-11-29-02-android-packages.md)、[2026-11-29-01](2026-11-29-01-android-python.md) |
-| [2026-11-29-02-android-packages](2026-11-29-02-android-packages.md) | 安卓版能装软件包：一条命令装 Node、ffmpeg、SSH 等工具，Codex 也能自己装 | 验收不通过 | 无（在 2026-11-29-01 之后做） |
-| [2026-11-29-01-android-python](2026-11-29-01-android-python.md) | 安卓版装上就能用 Python：终端里直接敲 python，pip 能装常用的纯 Python 库 | 验收不通过 | 无 |
+| [2026-11-29-03-android-packages-fixes](2026-11-29-03-android-packages-fixes.md) | 软件包收尾：pkg 装过 numpy 后 pip 提示一致、设备测试照样通过，卸载和全部清掉的提示说清楚（29-01、29-02 没做到的部分） | 验收通过 | [2026-11-29-02](2026-11-29-02-android-packages.md)、[2026-11-29-01](2026-11-29-01-android-python.md) |
+| [2026-11-29-02-android-packages](2026-11-29-02-android-packages.md) | 安卓版能装软件包：一条命令装 Node、ffmpeg、SSH 等工具，Codex 也能自己装 | 验收通过 | 无（在 2026-11-29-01 之后做） |
+| [2026-11-29-01-android-python](2026-11-29-01-android-python.md) | 安卓版装上就能用 Python：终端里直接敲 python，pip 能装常用的纯 Python 库 | 验收通过 | 无 |
 | [2026-11-24-01-android-ci-green-international](2026-11-24-01-android-ci-green-international.md) | GitHub 上国际版设备测试也要全部通过（23-01、23-02 没做到的部分） | 待实现 | [2026-11-23-01](2026-11-23-01-android-ci-green.md)、[2026-11-23-02](2026-11-23-02-product-ui-redesign.md) |
 | [2026-11-23-04-website-all-platforms](2026-11-23-04-website-all-platforms.md) | 官网改成全平台：macOS、Windows、Linux 和安卓手机都能用的 AI 终端 | 验收通过 | 无（扩展 2026-11-23-03） |
 | [2026-11-23-03-website-framework](2026-11-23-03-website-framework.md) | Waddle 官网首页框架：默认英文、可切中文，样子跟 App 设计规范走 | 验收通过 | 无（在 2026-11-23-02 之后做） |
@@ -64,3 +64,5 @@ Claude 侧用 `/dev` skill（[.claude/skills/dev/SKILL.md](../../.claude/skills/
 验收（2026-11-29）：29-01（安卓带 Python）、29-02（`pkg` 装软件包）一起实现、一起验收，只用 Waddle_API_35，Fold7 没连。**29-01 功能都做到**（看到 CI 后改为验收不通过，见下一段）：任意目录 python、交互模式、pip 装 requests / openpyxl、numpy 走 pip 时的提示、强停和覆盖安装后还在、Codex 用 Python 生成命令和解释报错都做到；内置模型的两项没有 Key，需用户验。**29-02 验收不通过**：装 Node、ffmpeg、SSH、zip / unzip、NumPy，程序再启动程序，Codex 自己装包，持久化和 `pkg reset` 都在模拟器上做到了；但设备上用 pkg 装过 numpy 后，`pip install numpy` 提示自相矛盾且退出码 0，两个 Python 设备测试失败；另有卸载后旧终端的提示、`pkg reset` 的文案两个小问题，见 29-02 的验收记录。没做到的部分另提 [2026-11-29-03](2026-11-29-03-android-packages-fixes.md)。
 
 CI（2026-11-29，`2a25b287`）：Android 两种构建、国内版两组设备测试通过；国际版两组失败。账号页两条是 24-01 的老问题；新增失败是 29-01 的 Python 命令确认用例（国际版 allow 组），所以 **29-01 也改为验收不通过**，这一条并入 29-03。Desktop checks 这次没触发。29-03 已交给 Codex 实现。
+
+验收（2026-11-29，29-03）：Codex 修完 29-03（pkg 装过 numpy 后 pip 提示一致、旧终端也提示找不到命令、reset 说清清掉和保留了什么、CI 上的 Python 命令确认用例），验收通过；29-01、29-02 没做到的项一起复验，**三份都改为验收通过**。两种发行版按 5 步顺序跑的设备测试全部通过（完整套各 74 项）。只用 Waddle_API_35，Fold7 没连；内置模型的项没有 Key，需用户验。CI 结果见 29-03 的记录。

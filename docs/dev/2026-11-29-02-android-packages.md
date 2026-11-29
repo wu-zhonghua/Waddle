@@ -1,6 +1,6 @@
 # 安卓版能装软件包：一条命令装 Node、ffmpeg、SSH 等工具，Codex 也能自己装
 
-- 状态：验收不通过
+- 状态：验收通过
 - 日期：2026-11-29
 - 上一份：无（在 [2026-11-29-01-android-python](2026-11-29-01-android-python.md) 之后做）
 - 涉及：安卓
@@ -186,3 +186,12 @@ pkg reset --yes
 
 - CI（`2a25b287`）：[Android](https://github.com/wu-zhonghua/Waddle/actions/runs/46263932731) **失败**。两种构建、国内版两组设备测试通过；国际版两组设备测试失败。其中账号页的两条（`accountsAreFullPageAndEachProviderHasConfiguration`、`accountsAndHelpAreReachableWithoutCreationEntries`，找不到「AI 模型 · 配置 Key 和模型」）是老问题，上一次 main 的运行就有，由 [2026-11-24-01](2026-11-24-01-android-ci-green-international.md) 处理。**新的失败**是 29-01 新加的（见 29-01 记录） `CommandSuggestionIntegrationTest.pythonDraftRunsOnlyAfterConfirmation`（国际版 allow 组，`Command editor did not receive focus`），本地模拟器上通过、CI 的 x86_64 模拟器上失败。Desktop checks 只在桌面端或工作流文件改动时触发，这次没有运行（没改桌面端）。本需求的 `PackageIntegrationTest` 在 CI 上按设计跳过网络用例，没有失败。
 - 结论：**验收不通过**。要求的功能在模拟器上都做到了：装 Node / ffmpeg / SSH / zip / unzip / NumPy、程序再启动程序、Codex 自己装包、持久化、reset 都实际操作过。没做到的是「设备测试都通过」：设备上用 pkg 装过 numpy 后，两个 Python 设备测试会失败，给用户的提示也自相矛盾；另外有两个小问题（第 2、3 条）。改完这三条再验，已另提 [2026-11-29-03](2026-11-29-03-android-packages-fixes.md)。
+
+### 复验（2026-11-29，随 [29-03](2026-11-29-03-android-packages-fixes.md)）
+
+- 上次「要改的地方」三条，这次在两种发行版的 App 里都看过（详见 29-03 的记录和截图）：
+  1. pkg 装过 numpy 后，四种 pip 入口都提示「已由 pkg 安装，可直接 import numpy」，退出码 0；reset 后提示改用 `pkg install numpy`，退出码 1。装着包的时候跑完整设备测试、两个网络参数一起开跑完整套，都全部通过。**做到。**
+  2. 卸载 nodejs、reset 掉 ffmpeg 以后，用过这个命令的旧终端、另一个旧终端、新终端，都提示 `command not found`。**做到。**
+  3. `pkg reset --yes` 说清清掉了什么、保留了什么；空环境再 reset 也有提示。**做到。**
+- 原来做到的功能抽查：装包、ffmpeg 转 mp3、unzip 中文 zip、node / npm、numpy、reset 后用户数据和 Codex 登录都在，都正常。
+- 结论：**验收通过**（以 29-03 记录里的 CI 为准）。

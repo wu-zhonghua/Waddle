@@ -179,6 +179,22 @@ class Manager:
             if old != stage: shutil.rmtree(old)
         print('完成。已装的软件可在任意终端直接使用。', flush=True)
 
+    def reset(self):
+        # Metadata is optional for messaging; damaged state must never block reset.
+        generations = list(self.root.glob('generation-*'))
+        try:
+            had_packages = bool(self.state()['packages'])
+        except (ValueError, KeyError, TypeError, OSError):
+            had_packages = bool(generations)
+        self.prefix.unlink(missing_ok=True)
+        self.prefix.with_name(self.prefix.name + '-next').unlink(missing_ok=True)
+        for generation in generations:
+            shutil.rmtree(generation)
+        shutil.rmtree(self.cache)
+        print('完成。已清掉下载的软件包和缓存。' if had_packages else
+              '完成。没有已安装的下载软件包；已清理软件包缓存和残留安装目录。', flush=True)
+        print('已保留：用户文件、pip 库、npm 项目、登录、设置和自带工具（Bash、Git、curl、ripgrep、Python；国际版还含 Codex）。', flush=True)
+
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog='pkg', description='Waddle 软件包：国内镜像下载，不影响自带工具。')
@@ -187,7 +203,7 @@ def main(argv=None):
     parser.add_argument('-y', '--yes', action='store_true', help='确认全部清掉')
     args = parser.parse_args(argv)
     if args.action == 'help':
-        print('搜索：pkg search 关键词\n安装：pkg install nodejs ffmpeg ssh zip unzip numpy\n卸载：pkg uninstall nodejs\n更新：pkg update（更新到当前 Waddle 目录中固定的版本）\n列表：pkg list\n全部清掉：pkg reset --yes（只清软件包，不删用户文件、登录、设置或 pip 库）')
+        print('搜索：pkg search 关键词\n安装：pkg install nodejs ffmpeg ssh zip unzip numpy\n卸载：pkg uninstall nodejs\n更新：pkg update（更新到当前 Waddle 目录中固定的版本）\n列表：pkg list\n全部清掉：pkg reset --yes（清下载的软件包和缓存；保留用户文件、pip 库、npm 项目、登录、设置和自带工具）')
         return 0
     try:
         manager = Manager()
@@ -212,12 +228,12 @@ def main(argv=None):
                 if args.action == 'install': roots |= names
                 elif args.action in ('remove', 'uninstall'): roots -= names
                 elif args.action == 'reset':
-                    if not args.yes: raise ValueError('全部清掉会移除下载的软件包。确认请运行 pkg reset --yes；用户文件、登录和设置会保留。')
-                    roots = set()
+                    if not args.yes: raise ValueError('全部清掉会移除下载的软件包和缓存。确认请运行 pkg reset --yes；用户文件、pip 库、npm 项目、登录、设置和自带工具会保留。')
+                    manager.reset()
+                    return 0
                 elif args.action in ('update', 'upgrade'):
                     print('按当前 Waddle 的已验证目录更新；新目录随 App 更新，避免滚动源破坏兼容性。')
                 manager.publish(roots)
-                if args.action == 'reset': shutil.rmtree(manager.cache)
         return 0
     except (OSError, ValueError, tarfile.TarError, KeyError) as exc:
         if isinstance(exc, OSError) and exc.errno == errno.ENOSPC: print('安装失败：存储空间不足，请清理空间后重试。原环境未改变。', file=sys.stderr)

@@ -1,5 +1,22 @@
 # Waddle embedded runtime
 
+## 2026-11-29: package lifecycle follow-up
+
+- Updated Waddle's `_waddle_pip.py` adapter for the same pinned pip 26.3-1:
+  guidance inspects NumPy's module and distribution metadata in the optional
+  package prefix, and identifies pkg-managed NumPy as already importable.
+  Missing NumPy still directs users to `pkg install numpy`; pure-wheel policy
+  remains in force. pip uninstall/replacement cannot delete pkg-owned libraries.
+- `_waddle_pkg.py` now resets through a dedicated offline removal path, without
+  publishing an empty install generation. It removes package generations and
+  download caches even with damaged metadata, with explicit removal/preservation
+  and empty-state messages. User data and APK-managed tools are untouched.
+- The shared runtime environment enables Bash's `checkhash` option for PTYs and
+  child shells so removed package commands are looked up again instead of using
+  stale cached executable paths.
+- No upstream archive, version, catalog, download source, license notice or
+  vendored Termux terminal component was changed.
+
 ## 2026-11-29: bundled Python (0.7.0)
 
 Both distributions add the original Termux Android/Bionic **Python 3.14.10** and

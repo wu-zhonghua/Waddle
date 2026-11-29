@@ -87,11 +87,15 @@ class PythonIntegrationTest {
                 assertTrue(pip(*args, ok = false).contains("纯 Python"))
                 assertFalse(File(folder, "executed").exists())
             }
-            assertTrue(pip("install", "--no-index", "numpy", ok = false).contains("纯 Python"))
+            assertTrue(pip("install", "--no-index", "pandas", ok = false).contains("纯 Python"))
             assertTrue(run(runtime.executable("bash"), "-c", "PYTHONUSERBASE='${user.path}' python -c 'import waddle_probe; print(waddle_probe.VALUE)'").contains("42"))
             assertTrue(pip("uninstall", "-y", "pip", ok = false).contains("Waddle"))
             assertTrue(pip("--version").contains("pip 26.3"))
         } finally { folder.deleteRecursively() }
+    }
+
+    @Test fun numpyPipGuidanceMatchesInstalledPackageState() {
+        assertNumpyPipState(runtime)
     }
 
     private fun <T> main(block: () -> T): T {
@@ -152,7 +156,7 @@ class PythonIntegrationTest {
             assert openpyxl.load_workbook('waddle-python-example.xlsx').active['B2'].value == 2
             print('PYTHON_NETWORK_OK')
         """.trimIndent()).contains("PYTHON_NETWORK_OK"))
-        assertTrue(run(runtime.executable("pip3"), "install", "numpy", ok = false).contains("纯 Python"))
+        assertNumpyPipState(runtime)
         assertTrue(run(runtime.executable("python3"), "-c", "import requests, openpyxl; print('PERSIST_OK')").contains("PERSIST_OK"))
     }
 

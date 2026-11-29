@@ -117,6 +117,9 @@ class WaddleRuntime(private val context: Context) {
     fun environment(): Map<String, String> = mapOf(
         "HOME" to home.canonicalPath, "TMPDIR" to tmp.path,
         "PATH" to "${bin.path}:${packagePrefix.path}/bin:${home.path}/.local/npm/bin:/system/bin", "SHELL" to File(bin, "bash").path,
+        // Recheck cached commands after another shell uninstalls/resets packages.
+        // Bash imports this option in interactive shells and child scripts alike.
+        "BASHOPTS" to "checkhash",
         "LD_PRELOAD" to File(native, "libwaddle_package_exec.so").path,
         "LD_LIBRARY_PATH" to "${native.path}:${packagePrefix.path}/lib",
         "WADDLE_PACKAGES" to packages.path, "WADDLE_PACKAGE_PREFIX" to packagePrefix.path,

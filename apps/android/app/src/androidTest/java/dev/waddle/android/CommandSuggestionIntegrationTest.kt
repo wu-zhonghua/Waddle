@@ -1,6 +1,7 @@
 package dev.waddle.android
 
 import android.content.Context
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.os.SystemClock
 import android.os.Bundle
 import android.view.KeyEvent
@@ -173,6 +174,9 @@ class CommandSuggestionIntegrationTest {
     @Test fun pythonTracebackDiagnosisRunsEditedFixAfterConfirmation() = exerciseDrawer(useIme = false, diagnose = true, python = true)
 
     private fun exerciseDrawer(useIme: Boolean, diagnose: Boolean = false, python: Boolean = false) {
+        val automation = instrumentation.uiAutomation
+        val previousFlags = automation.serviceInfo.flags
+        automation.serviceInfo = automation.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS }
         val namespace = "ai_drawer_${System.nanoTime()}"
         val store = AiSettings(context, namespace)
         store.save(AiProvider.CUSTOM, "https://test.example/v1", "fixture-model", "not-a-real-key")
@@ -213,7 +217,7 @@ class CommandSuggestionIntegrationTest {
                     shell(session, if (python) "python3 -c 'print(1/0)'" else "ls missing-waddle-fixture")
                     tapText("退出码 ${main { session.lastExitCode }} · 让 AI 看看")
                 } else tapText("问 AI，写命令")
-                val question = awaitFields(1).single()
+                val question = awaitEditor("ai-question")
                 assertTrue(question.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
                     putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "生成 pwd 命令，显示当前路径。")
                 }))
@@ -221,18 +225,18 @@ class CommandSuggestionIntegrationTest {
                 await("UI generation did not finish", 130_000) { !workspace.suggestions.busy && workspace.suggestions.command.isNotBlank() }
                 assertFalse(File(directory, "child/count").exists())
                 assertEquals(directory.canonicalPath, main { session.cwd })
-                val field = awaitFields(2).last()
-                assertTrue(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
-                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
-                        if (python) "mkdir -p child\ncd child\npython3 -c \"from pathlib import Path; p=Path('count'); p.write_text(p.read_text()+'once\\\\n' if p.exists() else 'once\\\\n')\"\nexport WADDLE_DRAWER_VALUE=kept"
-                        else "mkdir -p child\ncd child\nprintf 'once\\n' >> count\nexport WADDLE_DRAWER_VALUE=kept")
+                val editedCommand =
+                    if (python) "mkdir -p child\ncd child\npython3 -c \"from pathlib import Path; p=Path('count'); p.write_text(p.read_text()+'once\\\\n' if p.exists() else 'once\\\\n')\"\nexport WADDLE_DRAWER_VALUE=kept"
+                    else "mkdir -p child\ncd child\nprintf 'once\\n' >> count\nexport WADDLE_DRAWER_VALUE=kept"
+                assertTrue(awaitEditor("ai-command").performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, editedCommand)
                 }))
-                field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
-                assertTrue(field.performAction(AccessibilityNodeInfo.ACTION_FOCUS))
-                val focusDeadline = SystemClock.uptimeMillis() + 5_000
-                while (SystemClock.uptimeMillis() < focusDeadline && editableNodes().lastOrNull()?.isFocused != true) SystemClock.sleep(50)
-                assertTrue("Command editor did not receive focus", editableNodes().last().isFocused)
-                instrumentation.waitForIdleSync()
+                // Recomposition, scrolling and IME resizing invalidate accessibility
+                // snapshots. Reacquire by ID and reapply focus until it is observed.
+                val field = awaitEditor("ai-command", editedCommand, focus = true)
+                assertTrue("Command editor did not receive focus", field.isFocused)
+                assertFalse("Editing must not execute the draft", File(directory, "child/count").exists())
+                assertEquals(directory.canonicalPath, main { session.cwd })
                 if (useIme) assertTrue(field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id))
                 else instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
                 await("Enter did not execute edited draft") { session.promptReady && File(directory, "child/count").exists() }
@@ -247,6 +251,7 @@ class CommandSuggestionIntegrationTest {
             }
         }
         } finally {
+            automation.serviceInfo = automation.serviceInfo.apply { flags = previousFlags }
             context.getSharedPreferences(namespace, 0).edit().clear().commit()
             java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry("waddle.$namespace") }
         }
@@ -261,18 +266,23 @@ class CommandSuggestionIntegrationTest {
         instrumentation.uiAutomation.rootInActiveWindow?.let(::visit)
         return result
     }
-    private fun awaitFields(count: Int): List<AccessibilityNodeInfo> {
-        val deadline = SystemClock.uptimeMillis() + 10_000
+    private fun awaitEditor(tag: String, text: String? = null, focus: Boolean = false): AccessibilityNodeInfo {
+        val deadline = SystemClock.uptimeMillis() + 15_000
         while (SystemClock.uptimeMillis() < deadline) {
-            val fields = editableNodes()
-            if (fields.size == count) return fields
+            instrumentation.waitForIdleSync()
+            val field = nodes().firstOrNull { it.isEditable && it.viewIdResourceName == tag }
+            if (field != null && field.isEnabled && (text == null || field.text?.contains(text) == true)) {
+                if (!focus || field.isFocused) return field
+                field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
+                // Scrolling can replace the node too; never focus the old snapshot.
+                nodes().firstOrNull { it.isEditable && it.viewIdResourceName == tag }?.let {
+                    it.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                    it.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+                }
+            }
             SystemClock.sleep(100)
         }
-        error("Expected $count editable fields; found ${editableNodes().size}")
-    }
-    private fun editableNodes(): List<AccessibilityNodeInfo> {
-        instrumentation.waitForIdleSync()
-        return nodes().filter { it.isEditable }
+        error("Editor $tag did not become ready (focus=$focus)")
     }
     private fun tapText(text: String) {
         val deadline = SystemClock.uptimeMillis() + 10_000
