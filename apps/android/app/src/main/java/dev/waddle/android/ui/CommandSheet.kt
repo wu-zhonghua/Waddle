@@ -2,6 +2,8 @@ package dev.waddle.android.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -10,6 +12,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
@@ -18,6 +23,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.IntSize
 import dev.waddle.android.terminal.TerminalContext
 import dev.waddle.android.terminal.TerminalWorkspace
 
@@ -27,7 +33,9 @@ fun CommandSheet(workspace: TerminalWorkspace, initialContext: TerminalContext, 
     val client = workspace.suggestions
     var snapshot by remember { mutableStateOf(initialContext) }
     var question by remember { mutableStateOf(if (diagnose) "解释刚才命令失败的原因（退出码 ${initialContext.exitCode}），给出修法；如有必要给出待确认的修复命令。" else "") }
-    var draft by remember { mutableStateOf("") }
+    // Publish the initial editor value with the generated command, rather than
+    // overwriting a possible user edit from a later effect.
+    var draft by remember(client.command) { mutableStateOf(client.command) }
     var error by remember { mutableStateOf<String?>(null) }
     var showContext by remember { mutableStateOf(false) }
     var submitted by remember { mutableStateOf(false) }
@@ -35,6 +43,10 @@ fun CommandSheet(workspace: TerminalWorkspace, initialContext: TerminalContext, 
     var questionFocused by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val draftFocus = remember { FocusRequester() }
+    val draftVisibility = remember { BringIntoViewRequester() }
+    var draftFocused by remember { mutableStateOf(false) }
+    var draftSize by remember { mutableStateOf(IntSize.Zero) }
+    val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
     DisposableEffect(client) { onDispose { client.cancel() } }
     // Requesting IME focus during the opening animation can move the sheet's anchors
     // while it is still hidden. Wait until the expanded sheet is actually on screen.
@@ -44,9 +56,18 @@ fun CommandSheet(workspace: TerminalWorkspace, initialContext: TerminalContext, 
             if (client.command.isBlank()) focus.requestFocus()
         }
     }
-    LaunchedEffect(client.command) {
-        draft = client.command
-        if (draft.isNotBlank()) draftFocus.requestFocus()
+    LaunchedEffect(client.command, sheetState.currentValue) {
+        if (client.command.isNotBlank() && sheetState.currentValue == SheetValue.Expanded) {
+            draftFocus.requestFocus()
+        }
+    }
+    // Focus can precede the IME resize or a multiline edit's new height. Keep
+    // the focused editor visible after those layouts, including on small screens.
+    LaunchedEffect(draftFocused, draftSize, imeBottom, sheetState.currentValue) {
+        if (draftFocused && sheetState.currentValue == SheetValue.Expanded) {
+            withFrameNanos { }
+            draftVisibility.bringIntoView()
+        }
     }
     // Observe prompt changes as well as tab changes while the drawer is open.
     workspace.selected?.revision
@@ -67,7 +88,7 @@ fun CommandSheet(workspace: TerminalWorkspace, initialContext: TerminalContext, 
         }, onFailure = { error = it.message })
     }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(Modifier.semantics { testTagsAsResourceId = true }.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
+        Column(Modifier.semantics { testTagsAsResourceId = true }.testTag("ai-content").fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
             .padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(if (diagnose) "让 AI 看看 · 解释报错" else "问 AI · 生成命令", style = MaterialTheme.typography.titleLarge)
             if (workspace.agents != null) Row {
@@ -102,7 +123,9 @@ fun CommandSheet(workspace: TerminalWorkspace, initialContext: TerminalContext, 
                 OutlinedTextField(value = draft, onValueChange = { draft = it },
                     label = { Text("待执行命令 · 可编辑") }, minLines = 3, maxLines = 9,
                     textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 13.sp),
-                    modifier = Modifier.fillMaxWidth().focusRequester(draftFocus).testTag("ai-command").onPreviewKeyEvent {
+                    modifier = Modifier.fillMaxWidth().focusRequester(draftFocus)
+                        .bringIntoViewRequester(draftVisibility).onFocusChanged { draftFocused = it.isFocused }
+                        .onSizeChanged { draftSize = it }.testTag("ai-command").onPreviewKeyEvent {
                         if (it.key == Key.Enter && !it.isShiftPressed) {
                             if (it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0) run()
                             true

@@ -171,9 +171,14 @@ class CommandSuggestionIntegrationTest {
 
     @Test fun errorDiagnosisShowsFixButOnlyRunsAfterConfirmation() = exerciseDrawer(useIme = false, diagnose = true)
     @Test fun pythonDraftRunsOnlyAfterConfirmation() = exerciseDrawer(useIme = false, python = true)
+    @Test fun pythonDraftRunButtonExecutesExactlyOnce() = exerciseDrawer(useIme = false, python = true, useButton = true)
+    @Test fun pythonDraftSoftKeyboardGoExecutesExactlyOnce() = exerciseDrawer(useIme = true, python = true)
+    @Test fun pythonDraftCanBeConfirmedAfterEditorScrollsOffscreen() =
+        exerciseDrawer(useIme = false, python = true, scrollAway = true)
     @Test fun pythonTracebackDiagnosisRunsEditedFixAfterConfirmation() = exerciseDrawer(useIme = false, diagnose = true, python = true)
 
-    private fun exerciseDrawer(useIme: Boolean, diagnose: Boolean = false, python: Boolean = false) {
+    private fun exerciseDrawer(useIme: Boolean, diagnose: Boolean = false, python: Boolean = false,
+                               useButton: Boolean = false, scrollAway: Boolean = false) {
         val automation = instrumentation.uiAutomation
         val previousFlags = automation.serviceInfo.flags
         automation.serviceInfo = automation.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS }
@@ -197,7 +202,8 @@ class CommandSuggestionIntegrationTest {
                             if (diagnose) assertTrue(request.getJSONObject(1).getString("content").contains("ZeroDivisionError"))
                         }
                         val content = org.json.JSONObject().put("command", if (python) "python3 -c 'print(42)'" else "pwd")
-                            .put("explanation", if (python && diagnose) "ZeroDivisionError：除数不能为零，修改报错行的除数。" else "先确认当前目录，再修改路径。")
+                            .put("explanation", if (scrollAway) "先确认当前目录，再修改路径。\n".repeat(40)
+                                else if (python && diagnose) "ZeroDivisionError：除数不能为零，修改报错行的除数。" else "先确认当前目录，再修改路径。")
                         val body = org.json.JSONObject().put("choices", org.json.JSONArray().put(org.json.JSONObject()
                             .put("finish_reason", "stop").put("message", AiClient.message("assistant", content.toString()))))
                         return java.io.ByteArrayInputStream(body.toString().toByteArray())
@@ -207,7 +213,6 @@ class CommandSuggestionIntegrationTest {
             val workspace = main { TerminalWorkspace(context, client) }
             lateinit var session: ShellSession
             scenario.onActivity { activity -> activity.setContent { TerminalScreen(workspace, { workspace.create() }, {}) } }
-            val previous = main { workspace.selected }
             session = main { workspace.create() }
             val directory = File(workspace.runtime.home, "drawer-test-${System.nanoTime()}").apply { mkdirs() }
             try {
@@ -217,6 +222,7 @@ class CommandSuggestionIntegrationTest {
                     shell(session, if (python) "python3 -c 'print(1/0)'" else "ls missing-waddle-fixture")
                     tapText("退出码 ${main { session.lastExitCode }} · 让 AI 看看")
                 } else tapText("问 AI，写命令")
+                val promptEpoch = main { session.promptEpoch }
                 val question = awaitEditor("ai-question")
                 assertTrue(question.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
                     putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "生成 pwd 命令，显示当前路径。")
@@ -224,29 +230,47 @@ class CommandSuggestionIntegrationTest {
                 tapText(if (diagnose) "分析报错" else "生成命令")
                 await("UI generation did not finish", 130_000) { !workspace.suggestions.busy && workspace.suggestions.command.isNotBlank() }
                 assertFalse(File(directory, "child/count").exists())
+                assertEquals("Generating must not execute any command", promptEpoch, main { session.promptEpoch })
                 assertEquals(directory.canonicalPath, main { session.cwd })
                 val editedCommand =
                     if (python) "mkdir -p child\ncd child\npython3 -c \"from pathlib import Path; p=Path('count'); p.write_text(p.read_text()+'once\\\\n' if p.exists() else 'once\\\\n')\"\nexport WADDLE_DRAWER_VALUE=kept"
                     else "mkdir -p child\ncd child\nprintf 'once\\n' >> count\nexport WADDLE_DRAWER_VALUE=kept"
-                assertTrue(awaitEditor("ai-command").performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                // Observe automatic focus/visibility without repairing it in the
+                // test. The app must keep its editor reachable after IME layout.
+                assertTrue(awaitEditor("ai-command", main { workspace.suggestions.command }, focus = true, interact = false)
+                    .performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
                     putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, editedCommand)
                 }))
-                // Recomposition, scrolling and IME resizing invalidate accessibility
-                // snapshots. Reacquire by ID and reapply focus until it is observed.
-                val field = awaitEditor("ai-command", editedCommand, focus = true)
+                if (scrollAway) {
+                    // Reproduce the CI failure state deterministically: the editor
+                    // is clipped out of the accessibility tree, not merely unfocused.
+                    awaitEditor("ai-command", editedCommand, focus = true)
+                    val deadline = SystemClock.uptimeMillis() + 10_000
+                    do {
+                        nodes().firstOrNull { it.viewIdResourceName == "ai-content" }
+                            ?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+                        SystemClock.sleep(100)
+                    } while (nodes().any { it.viewIdResourceName == "ai-command" } && SystemClock.uptimeMillis() < deadline)
+                    assertFalse("Regression fixture must hide the command editor", nodes().any { it.viewIdResourceName == "ai-command" })
+                }
+                val field = awaitEditor("ai-command", editedCommand, focus = true, interact = scrollAway)
                 assertTrue("Command editor did not receive focus", field.isFocused)
                 assertFalse("Editing must not execute the draft", File(directory, "child/count").exists())
                 assertEquals(directory.canonicalPath, main { session.cwd })
-                if (useIme) assertTrue(field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id))
+                assertEquals("Editing must not execute any command", promptEpoch, main { session.promptEpoch })
+                if (useButton) tapText("运行命令 ↵")
+                else if (useIme) assertTrue(field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id))
                 else instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
-                await("Enter did not execute edited draft") { session.promptReady && File(directory, "child/count").exists() }
+                await("Confirmation did not execute edited draft") {
+                    session.promptReady && session.promptEpoch > promptEpoch && File(directory, "child/count").exists()
+                }
                 assertEquals("once\n", File(directory, "child/count").readText())
                 assertEquals(File(directory, "child").canonicalPath, main { session.cwd })
                 shell(session, "printf '__DRAWER_%s__\\n' \"\$WADDLE_DRAWER_VALUE\"")
                 assertTrue(main { output(session).contains("__DRAWER_kept__") })
                 assertEquals("once\n", File(directory, "child/count").readText())
             } finally {
-                main { workspace.close(session); previous?.let { workspace.select(it) } }
+                main { workspace.closeAll() }
                 directory.deleteRecursively()
             }
         }
@@ -266,23 +290,39 @@ class CommandSuggestionIntegrationTest {
         instrumentation.uiAutomation.rootInActiveWindow?.let(::visit)
         return result
     }
-    private fun awaitEditor(tag: String, text: String? = null, focus: Boolean = false): AccessibilityNodeInfo {
+    private fun awaitEditor(tag: String, text: String? = null, focus: Boolean = false,
+                            interact: Boolean = true): AccessibilityNodeInfo {
         val deadline = SystemClock.uptimeMillis() + 15_000
         while (SystemClock.uptimeMillis() < deadline) {
             instrumentation.waitForIdleSync()
-            val field = nodes().firstOrNull { it.isEditable && it.viewIdResourceName == tag }
+            val currentNodes = nodes()
+            val field = currentNodes.firstOrNull { it.isEditable && it.viewIdResourceName == tag }
             if (field != null && field.isEnabled && (text == null || field.text?.contains(text) == true)) {
                 if (!focus || field.isFocused) return field
-                field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
-                // Scrolling can replace the node too; never focus the old snapshot.
-                nodes().firstOrNull { it.isEditable && it.viewIdResourceName == tag }?.let {
-                    it.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                    it.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+                if (interact) {
+                    field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
+                    // Scrolling can replace the node too; never focus the old snapshot.
+                    nodes().firstOrNull { it.isEditable && it.viewIdResourceName == tag }?.let {
+                        it.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                        it.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+                    }
                 }
+            } else if (field == null && interact) {
+                // Compose omits fully clipped nodes. SHOW_ON_SCREEN cannot be
+                // called on an editor that is absent; scroll its known container.
+                currentNodes.firstOrNull { it.viewIdResourceName == "ai-content" && it.isScrollable }
+                    ?.performAction(if (tag == "ai-question") AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                        else AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
             }
             SystemClock.sleep(100)
         }
-        error("Editor $tag did not become ready (focus=$focus)")
+        error("Editor $tag did not become ready (focus=$focus); nodes=" + nodes().filter {
+            it.isEditable || it.isScrollable
+        }.map {
+            "${it.viewIdResourceName}:editable=${it.isEditable},focused=${it.isFocused},visible=${it.isVisibleToUser}," +
+                "bounds=${android.graphics.Rect().also(it::getBoundsInScreen)},textLength=${it.text?.length}," +
+                "matches=${text == null || it.text?.contains(text) == true},scrollable=${it.isScrollable}"
+        })
     }
     private fun tapText(text: String) {
         val deadline = SystemClock.uptimeMillis() + 10_000

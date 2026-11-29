@@ -41,7 +41,7 @@ Claude 侧用 `/dev` skill（[.claude/skills/dev/SKILL.md](../../.claude/skills/
 
 | 文档 | 标题 | 状态 | 上一份 |
 |---|---|---|---|
-| [2026-11-29-04-android-ci-python-draft](2026-11-29-04-android-ci-python-draft.md) | GitHub 上国际版设备测试里的「Python 命令确认」用例要稳定通过（29-01、29-03 没做到的部分） | 待实现 | [2026-11-29-03](2026-11-29-03-android-packages-fixes.md)、[2026-11-29-01](2026-11-29-01-android-python.md) |
+| [2026-11-29-04-android-ci-python-draft](2026-11-29-04-android-ci-python-draft.md) | GitHub 上国际版设备测试里的「Python 命令确认」用例要稳定通过（29-01、29-03 没做到的部分） | 已实现 | [2026-11-29-03](2026-11-29-03-android-packages-fixes.md)、[2026-11-29-01](2026-11-29-01-android-python.md) |
 | [2026-11-29-03-android-packages-fixes](2026-11-29-03-android-packages-fixes.md) | 软件包收尾：pkg 装过 numpy 后 pip 提示一致、设备测试照样通过，卸载和全部清掉的提示说清楚（29-01、29-02 没做到的部分） | 验收不通过 | [2026-11-29-02](2026-11-29-02-android-packages.md)、[2026-11-29-01](2026-11-29-01-android-python.md) |
 | [2026-11-29-02-android-packages](2026-11-29-02-android-packages.md) | 安卓版能装软件包：一条命令装 Node、ffmpeg、SSH 等工具，Codex 也能自己装 | 验收通过 | 无（在 2026-11-29-01 之后做） |
 | [2026-11-29-01-android-python](2026-11-29-01-android-python.md) | 安卓版装上就能用 Python：终端里直接敲 python，pip 能装常用的纯 Python 库 | 验收不通过 | 无 |

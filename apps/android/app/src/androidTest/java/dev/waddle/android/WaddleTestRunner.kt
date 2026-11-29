@@ -16,12 +16,15 @@ class WaddleTestRunner : AndroidJUnitRunner() {
         super.onCreate(arguments)
     }
     override fun onStart() {
+        // Connect once on the instrumentation thread before the permission watcher
+        // and tests share it. Concurrent first access can return a connecting instance.
+        val automation = uiAutomation
         if (Build.FINGERPRINT.contains("generic") || Build.MODEL.contains("Android SDK") || Build.HARDWARE in listOf("ranchu", "goldfish")) Thread {
             while (watching && !chosePermission) {
                 runCatching {
                     fun nodes(root: AccessibilityNodeInfo?): List<AccessibilityNodeInfo> =
                         if (root == null) emptyList() else listOf(root) + (0 until root.childCount).flatMap { nodes(root.getChild(it)) }
-                    val visible = nodes(uiAutomation.rootInActiveWindow)
+                    val visible = nodes(automation.rootInActiveWindow)
                     if (visible.any { it.text?.toString()?.let { text -> text.contains("notifications", true) || text.contains("通知") } == true &&
                             it.packageName?.toString()?.endsWith("permissioncontroller") == true }) {
                         val id = if (deny) "/permission_deny_button" else "/permission_allow_button"
