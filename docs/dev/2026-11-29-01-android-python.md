@@ -1,6 +1,6 @@
 # 安卓版装上就能用 Python：终端里直接敲 python，pip 能装常用的纯 Python 库
 
-- 状态：验收通过
+- 状态：验收不通过
 - 日期：2026-11-29
 - 上一份：无
 - 涉及：安卓
@@ -167,5 +167,5 @@ adb -s DEVICE_SERIAL shell am instrument --user 0 -w \
   - 国际版完整设备测试同时开了 `waddlePythonNetwork` 和 `waddlePackagesNetwork`：**73 项，2 项失败**，都是上面说的「pkg 装过 numpy 后 pip install numpy 退出码 0」。用 `pkg reset --yes` 清掉以后重跑 `PythonIntegrationTest`，**6 项全部通过**。这是 29-02 带来的问题。
   - x86_64 只构建，没有在设备上跑。桌面端本地没有跑，看下面的 CI。
 - 没验的项：内置模型的两项（国际版、国内版，没有 Key，需用户验）；Fold7（没连，未验，需用户）；卸载后完全新装（为保留 Codex 登录没做）。
-- CI：见下一条（推送后补）。
-- 结论：**验收通过**。功能在模拟器上逐项做到；内置模型的两项需要用户配 Key 后自己验，Fold7 没验。和 pkg 装的 numpy 冲突的问题由 29-02 改。
+- CI（`2a25b287`）：[Android](https://github.com/wu-zhonghua/Waddle/actions/runs/46263932731) **失败**。两种构建、国内版两组设备测试通过；国际版两组设备测试失败。其中账号页的两条（`accountsAreFullPageAndEachProviderHasConfiguration`、`accountsAndHelpAreReachableWithoutCreationEntries`，找不到「AI 模型 · 配置 Key 和模型」）是老问题，上一次 main 的运行就有，由 [2026-11-24-01](2026-11-24-01-android-ci-green-international.md) 处理。**新的失败**是 29-01 新加的 `CommandSuggestionIntegrationTest.pythonDraftRunsOnlyAfterConfirmation`（国际版 allow 组，`Command editor did not receive focus`），本地模拟器上通过、CI 的 x86_64 模拟器上失败。Desktop checks 只在桌面端或工作流文件改动时触发，这次没有运行（没改桌面端）。
+- 结论：**验收不通过**（推送前写的是验收通过，看到 CI 后改了）。功能在模拟器上逐项做到；内置模型的两项需要用户配 Key 后自己验，Fold7 没验。没做到的是 CI：本需求新加的 Python 命令确认用例在 GitHub 国际版设备测试里失败。这一条和 29-02 没做到的部分一起写进 [2026-11-29-03](2026-11-29-03-android-packages-fixes.md)。

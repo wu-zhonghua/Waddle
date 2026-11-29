@@ -184,5 +184,5 @@ pkg reset --yes
 2. 卸载（或 `pkg reset`）以后，已经运行过这个命令的终端里也要提示找不到命令，或者告诉用户怎么办，不能只显示 `No such file or directory`。
 3. `pkg reset --yes` 的输出要说清楚清掉了什么、保留了什么，不要沿用「安装完成、可以使用」的文案。
 
-- CI：见下一条（推送后补）。
-- 结论：**验收不通过**。要求的功能在模拟器上都做到了：装 Node / ffmpeg / SSH / zip / unzip / NumPy、程序再启动程序、Codex 自己装包、持久化、reset 都实际操作过。没做到的是「设备测试都通过」：设备上用 pkg 装过 numpy 后，两个 Python 设备测试会失败，给用户的提示也自相矛盾；另外有两个小问题（第 2、3 条）。改完这三条再验。
+- CI（`2a25b287`）：[Android](https://github.com/wu-zhonghua/Waddle/actions/runs/46263932731) **失败**。两种构建、国内版两组设备测试通过；国际版两组设备测试失败。其中账号页的两条（`accountsAreFullPageAndEachProviderHasConfiguration`、`accountsAndHelpAreReachableWithoutCreationEntries`，找不到「AI 模型 · 配置 Key 和模型」）是老问题，上一次 main 的运行就有，由 [2026-11-24-01](2026-11-24-01-android-ci-green-international.md) 处理。**新的失败**是 29-01 新加的（见 29-01 记录） `CommandSuggestionIntegrationTest.pythonDraftRunsOnlyAfterConfirmation`（国际版 allow 组，`Command editor did not receive focus`），本地模拟器上通过、CI 的 x86_64 模拟器上失败。Desktop checks 只在桌面端或工作流文件改动时触发，这次没有运行（没改桌面端）。本需求的 `PackageIntegrationTest` 在 CI 上按设计跳过网络用例，没有失败。
+- 结论：**验收不通过**。要求的功能在模拟器上都做到了：装 Node / ffmpeg / SSH / zip / unzip / NumPy、程序再启动程序、Codex 自己装包、持久化、reset 都实际操作过。没做到的是「设备测试都通过」：设备上用 pkg 装过 numpy 后，两个 Python 设备测试会失败，给用户的提示也自相矛盾；另外有两个小问题（第 2、3 条）。改完这三条再验，已另提 [2026-11-29-03](2026-11-29-03-android-packages-fixes.md)。
