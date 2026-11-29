@@ -41,6 +41,7 @@ Claude 侧用 `/dev` skill（[.claude/skills/dev/SKILL.md](../../.claude/skills/
 
 | 文档 | 标题 | 状态 | 上一份 |
 |---|---|---|---|
+| [2026-11-29-01-android-python](2026-11-29-01-android-python.md) | 安卓版装上就能用 Python：终端里直接敲 python，pip 能装常用的纯 Python 库 | 待实现 | 无 |
 | [2026-11-24-01-android-ci-green-international](2026-11-24-01-android-ci-green-international.md) | GitHub 上国际版设备测试也要全部通过（23-01、23-02 没做到的部分） | 待实现 | [2026-11-23-01](2026-11-23-01-android-ci-green.md)、[2026-11-23-02](2026-11-23-02-product-ui-redesign.md) |
 | [2026-11-23-04-website-all-platforms](2026-11-23-04-website-all-platforms.md) | 官网改成全平台：macOS、Windows、Linux 和安卓手机都能用的 AI 终端 | 验收通过 | 无（扩展 2026-11-23-03） |
 | [2026-11-23-03-website-framework](2026-11-23-03-website-framework.md) | Waddle 官网首页框架：默认英文、可切中文，样子跟 App 设计规范走 | 验收通过 | 无（在 2026-11-23-02 之后做） |
