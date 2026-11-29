@@ -4,6 +4,7 @@ import android.content.Context
 import android.system.Os
 import org.json.JSONObject
 import java.io.File
+import java.util.zip.ZipInputStream
 
 /** Shared, app-owned environment for PTY shells, CLI Codex and the Codex panel. */
 class WaddleRuntime(private val context: Context) {
@@ -11,7 +12,11 @@ class WaddleRuntime(private val context: Context) {
     val config = File(home, ".codex").apply { if (dev.waddle.android.BuildConfig.BUNDLED_AGENTS) mkdirs() }
     val prefix = File(context.filesDir, "usr")
     val bin = File(prefix, "bin")
+    private val packages = File(context.filesDir, "packages")
+    private val packagePrefix = File("/data/data/${context.packageName}/p")
     private val data = File(prefix, "share/waddle")
+    private val python = File(data, "python")
+    private val pythonUser = File(home, ".local")
     private val tmp = File(context.cacheDir, "shell").apply { mkdirs() }
     private val native = File(context.applicationInfo.nativeLibraryDir)
     private var process: Process? = null
@@ -32,13 +37,30 @@ class WaddleRuntime(private val context: Context) {
                 target.parentFile!!.mkdirs()
                 context.assets.open("runtime/$path").use { input -> target.outputStream().use { input.copyTo(it) } }
             }
+            installPython()
             marker.writeText(manifestText)
         }
+        val pythonLinks = manifest.getJSONObject("pythonLinks")
+        for (name in pythonLinks.keys()) {
+            val link = File(python, name)
+            val source = File(native, pythonLinks.getString(name))
+            check(source.isFile) { "Python 标准库缺失：$name" }
+            link.parentFile!!.mkdirs()
+            if (runCatching { Os.readlink(link.path) }.getOrNull() != source.path) {
+                link.delete()
+                Os.symlink(source.path, link.path)
+            }
+        }
+        File(pythonUser, "lib/python3.14/site-packages").mkdirs()
         bin.mkdirs()
         val commands = manifest.getJSONObject("commands")
         for ((name, target) in mapOf("codex" to "libwaddle_codex.so", "codex-code-mode-host" to "libwaddle_helper_.so")) {
             val link = File(bin, name)
-            if (!commands.has(name) && runCatching { Os.readlink(link.path) }.getOrNull()?.endsWith("/$target") == true) link.delete()
+            if (!commands.has(name)) {
+                for (managedLink in listOf(link, File(packagePrefix, "bin/$name"))) {
+                    if (runCatching { Os.readlink(managedLink.path) }.getOrNull()?.endsWith("/$target") == true) managedLink.delete()
+                }
+            }
         }
         for (name in commands.keys()) {
             val source = File(native, commands.getString(name))
@@ -51,14 +73,65 @@ class WaddleRuntime(private val context: Context) {
                 Os.symlink(source.path, link.path)
             }
         }
+        // An APK covering install changes nativeLibraryDir. Refresh only the
+        // managed interpreter links in the active optional-package generation.
+        val packageBin = File(packagePrefix, "bin")
+        if (packageBin.isDirectory) {
+            for (name in commands.keys().asSequence().toList() + "sh") {
+                val source = File(native, commands.getString(if (name == "sh") "bash" else name))
+                val link = File(packageBin, name)
+                if (runCatching { Os.readlink(link.path) }.getOrNull() != source.path) {
+                    val next = File(packageBin, ".$name-next")
+                    next.delete()
+                    Os.symlink(source.path, next.path)
+                    Os.rename(next.path, link.path)
+                }
+            }
+        }
+    }
+
+    private fun installPython() {
+        val staging = File(data, "python-staging")
+        staging.deleteRecursively()
+        staging.mkdirs()
+        try {
+            ZipInputStream(File(data, "python.zip").inputStream().buffered()).use { zip ->
+                var entry = zip.nextEntry
+                while (entry != null) {
+                    val target = File(staging, entry.name)
+                    require(target.canonicalPath.startsWith(staging.canonicalPath + "/"))
+                    if (entry.isDirectory) target.mkdirs() else {
+                        target.parentFile!!.mkdirs()
+                        target.outputStream().use { zip.copyTo(it) }
+                    }
+                    zip.closeEntry()
+                    entry = zip.nextEntry
+                }
+            }
+            // Only replace APK-managed files. pip's HOME/.local is never touched.
+            python.deleteRecursively()
+            check(staging.renameTo(python)) { "无法安装 Python 标准库，请重试。" }
+        } finally { staging.deleteRecursively() }
     }
 
     fun environment(): Map<String, String> = mapOf(
         "HOME" to home.canonicalPath, "TMPDIR" to tmp.path,
-        "PATH" to "${bin.path}:/system/bin", "SHELL" to File(bin, "bash").path,
-        "LD_LIBRARY_PATH" to native.path, "PREFIX" to prefix.path,
+        "PATH" to "${bin.path}:${packagePrefix.path}/bin:${home.path}/.local/npm/bin:/system/bin", "SHELL" to File(bin, "bash").path,
+        "LD_PRELOAD" to File(native, "libwaddle_package_exec.so").path,
+        "LD_LIBRARY_PATH" to "${native.path}:${packagePrefix.path}/lib",
+        "WADDLE_PACKAGES" to packages.path, "WADDLE_PACKAGE_PREFIX" to packagePrefix.path,
+        "WADDLE_NATIVE" to native.path, "WADDLE_RUNTIME_DATA" to data.path,
+        "PYTHONPATH" to "${packagePrefix.path}/lib/python3.14/site-packages",
+        "npm_config_registry" to "https://registry.npmmirror.com",
+        "npm_config_prefix" to "${home.path}/.local/npm",
+        "npm_config_cache" to "${home.path}/.cache/npm", "PREFIX" to prefix.path,
         "SSL_CERT_FILE" to File(data, "cert.pem").path,
         "CURL_CA_BUNDLE" to File(data, "cert.pem").path,
+        "REQUESTS_CA_BUNDLE" to File(data, "cert.pem").path,
+        "PIP_CERT" to File(data, "cert.pem").path,
+        "PYTHONHOME" to python.path, "PYTHONUSERBASE" to pythonUser.path,
+        "PYTHON_BASIC_REPL" to "1", "PYTHONUTF8" to "1",
+        "PIP_DISABLE_PIP_VERSION_CHECK" to "1",
         "GIT_SSL_CAINFO" to File(data, "cert.pem").path,
         "OPENSSL_CONF" to "/dev/null", "GIT_EXEC_PATH" to bin.path,
         "GIT_TEMPLATE_DIR" to File(data, "git-template").path,
@@ -72,6 +145,16 @@ class WaddleRuntime(private val context: Context) {
         prepare()
         return ProcessBuilder(*args).directory(home).apply { environment().putAll(this@WaddleRuntime.environment()) }
     }
+
+    fun installedPackages(): String = runCatching {
+        val state = JSONObject(File(packagePrefix, ".waddle-packages.json").readText())
+        val roots = state.getJSONArray("roots")
+        val versions = state.getJSONObject("packages")
+        (0 until roots.length()).joinToString(" · ") { index ->
+            val name = roots.getString(index)
+            "$name ${versions.getString(name)}"
+        }.ifBlank { "尚未安装软件包" }
+    }.getOrDefault("尚未安装软件包")
 
     fun executable(name: String) = File(bin, name).path
 

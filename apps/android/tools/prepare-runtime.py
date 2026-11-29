@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build Waddle's APK runtime from vendored, hash-pinned Android packages.
 
-No device/Termux installation is read. Only APK-installed ELF files are executable;
-data assets and command symlinks are created under Waddle's own private directory.
+No device/Termux installation is read. Bundled ELF files are APK-owned; the
+optional package adapter and pinned catalog support app-private downloads.
 """
 import argparse
 import hashlib
@@ -14,6 +14,7 @@ import re
 import shutil
 import subprocess
 import tarfile
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'runtime/generated'
@@ -66,6 +67,14 @@ def terminal_packages(lock):
     return {**lock, "packages": [p for p in lock["packages"] if p["Package"] != "codex"]}
 
 
+def python_asset(archive, source, target):
+    # Stable timestamps/modes make unchanged inputs produce the same asset hash.
+    entry = zipfile.ZipInfo(target, date_time=(1980, 1, 1, 0, 0, 0))
+    entry.compress_type = zipfile.ZIP_DEFLATED
+    entry.external_attr = 0o100644 << 16
+    archive.writestr(entry, source.read_bytes())
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--ndk', default=os.environ.get('ANDROID_NDK_HOME'))
@@ -97,8 +106,8 @@ def main():
         root = CACHE / 'unpack' / package['Package']
         if root.exists(): shutil.rmtree(root)
         unpack(deb, root); roots[package['Package']] = root
-        docs = root / 'share/doc'
-        if docs.exists():
+        for docs in (root / 'share/doc', root / 'share/licenses'):
+            if not docs.exists(): continue
             for path in docs.rglob('*'):
                 if path.is_file() and any(s in path.name.lower() for s in ['copyright', 'license', 'notice', 'copying']):
                     dest = assets / 'licenses' / package['Package'] / path.relative_to(docs)
@@ -106,6 +115,7 @@ def main():
     binaries = {
         'bash': ('bash', 'bin/bash'), 'git': ('git', 'bin/git'),
         'rg': ('ripgrep', 'bin/rg'), 'curl': ('curl', 'bin/curl'),
+        'python3': ('python', 'bin/python3.14'),
     }
     if args.distribution == "international":
         binaries.update({"codex": ("codex", "bin/codex"), "codex-code-mode-host": ("codex", "bin/codex-code-mode-host")})
@@ -115,6 +125,17 @@ def main():
         filename = 'libwaddle_helper_.so' if name == 'codex-code-mode-host' else 'libwaddle_' + name + '.so'
         command_map[name] = filename
         files.append((roots[package] / path, filename))
+    command_map['python'] = command_map['python3']
+    command_map['python3.14'] = command_map['python3']
+    command_map['pkg'] = command_map['waddle-pkg'] = 'libwaddle_pkg.so'
+    command_map['pip'] = command_map['pip3'] = 'libwaddle_pip.so'
+    # Keep bundled extension payloads APK-owned; preserve their Python import
+    # names with links into installer-managed jniLibs.
+    python_links = {}
+    for module in sorted((roots['python'] / 'lib/python3.14/lib-dynload').glob('*.so')):
+        mapped = 'libwaddle_py_' + module.name.split('.')[0] + '.so'
+        files.append((module, mapped))
+        python_links['lib/python3.14/lib-dynload/' + module.name] = mapped
     # Native Git HTTPS transport helper; scripted Git porcelain is not bundled.
     for name in ['git-remote-http', 'git-remote-https']:
         command_map[name] = 'libwaddle_git_remote_http.so'
@@ -122,9 +143,13 @@ def main():
     rename = {}
     for root in roots.values():
         for lib in sorted((root / 'lib').glob('*.so*')):
+            # SQLite upstream ships the unversioned name as a symlink and no
+            # SONAME; the other .so is its unneeded Tcl binding.
+            if root == roots['libsqlite'] and not lib.name.startswith('libsqlite3.so.'):
+                continue
             dynamic = subprocess.check_output([str(readelf), '-d', str(lib)], text=True)
             soname = re.search(r'\(SONAME\).*?\[(.*?)\]', dynamic)
-            name = soname.group(1) if soname else lib.name
+            name = soname.group(1) if soname else ('libsqlite3.so' if root == roots['libsqlite'] else lib.name)
             mapped = re.sub(r'\.so\.(.+)$', r'_\1.so', name)
             assert len(mapped) == len(name)
             if mapped != name: rename[name.encode()] = mapped.encode()
@@ -134,27 +159,67 @@ def main():
         if data[:4] != b'\x7fELF': raise ValueError('Expected ELF: ' + str(source))
         # Equal-length replacements preserve ELF/Rust string offsets. Record all edits.
         for old, new in rename.items(): data = data.replace(old + b'\0', new + b'\0')
-        old_runpath = b'/data/data/com.termux/files/usr/lib\0'
-        data = data.replace(old_runpath, b'$ORIGIN' + b'\0' * (len(old_runpath) - 7))
+        data = re.sub(rb'/data/data/com\.termux/files/usr/lib(?::/data/data/com\.termux/files/usr/lib)*\x00',
+                      lambda match: b'$ORIGIN' + b'\0' * (len(match[0]) - 7), data)
         if name == 'libwaddle_codex.so':
             old = b'codex-code-mode-host'; new = b'libwaddle_helper_.so'
             assert len(old) == len(new) and old in data
             data = data.replace(old, new)
         dest = native / name
         dest.write_bytes(data); dest.chmod(0o755)
+    clang = readelf.parent / ('aarch64-linux-android26-clang' if args.abi == 'arm64-v8a' else 'x86_64-linux-android26-clang')
+    subprocess.run([str(clang), '-O2', '-Wall', '-Wextra', '-Werror', '-fPIE', '-pie',
+                    '-Wl,-z,max-page-size=16384', str(ROOT / 'runtime/pip-launcher.c'),
+                    '-o', str(native / 'libwaddle_pip.so')], check=True)
+    subprocess.run([str(clang), '-O2', '-Wall', '-Wextra', '-Werror', '-fPIE', '-pie',
+                    '-DWADDLE_MODULE="_waddle_pkg"', '-Wl,-z,max-page-size=16384',
+                    str(ROOT / 'runtime/pip-launcher.c'), '-o', str(native / 'libwaddle_pkg.so')], check=True)
+    subprocess.run([str(clang), '-O2', '-Wall', '-Wextra', '-Werror', '-fPIC', '-shared',
+                    '-Wl,-z,max-page-size=16384', str(ROOT / 'runtime/package-exec.c'), '-ldl',
+                    '-o', str(native / 'libwaddle_package_exec.so')], check=True)
+    shutil.copyfile(ROOT / 'runtime/packages' / (lock['architecture'] + '.json'), assets / 'package-catalog.json')
     if args.distribution == 'international':
-        clang = readelf.parent / ('aarch64-linux-android26-clang' if args.abi == 'arm64-v8a' else 'x86_64-linux-android26-clang')
         subprocess.run([str(clang), '-O2', '-Wall', '-Wextra', '-Werror', '-fPIE', '-pie',
                         '-Wl,-z,max-page-size=16384', str(ROOT / 'runtime/supervisor.c'),
                         '-o', str(native / 'libwaddle_supervisor.so')], check=True)
     shutil.copyfile(roots['ca-certificates'] / 'etc/tls/cert.pem', assets / 'cert.pem')
+    # One archive keeps thousands of small stdlib files out of the asset manifest.
+    # No .pyc from a host Python, native payloads, headers, or upstream test suites.
+    with zipfile.ZipFile(assets / 'python.zip', 'w', zipfile.ZIP_DEFLATED) as archive:
+        for pkg in ('python', 'python-pip'):
+            for source in sorted((roots[pkg] / 'lib/python3.14').rglob('*')):
+                relative = source.relative_to(roots[pkg])
+                if not source.is_file() or source.suffix in ('.so', '.pyc', '.a') or any(
+                        part in ('__pycache__', 'test', 'tests', 'ensurepip', 'idlelib', 'tkinter') for part in relative.parts):
+                    continue
+                if str(relative) == 'lib/python3.14/site-packages/pip/__main__.py':
+                    python_asset(archive, ROOT / 'runtime/python/pip-main.py', str(relative))
+                else:
+                    python_asset(archive, source, str(relative))
+        python_asset(archive, ROOT / 'runtime/python/_waddle_pip.py', 'lib/python3.14/site-packages/_waddle_pip.py')
+        python_asset(archive, ROOT / 'runtime/python/_waddle_pkg.py', 'lib/python3.14/site-packages/_waddle_pkg.py')
+        # Upstream certifi uses an absolute Termux symlink, intentionally skipped
+        # by unpack(). Materialize the same pinned CA data at its portable path.
+        python_asset(archive, roots['ca-certificates'] / 'etc/tls/cert.pem',
+                     'lib/python3.14/site-packages/pip/_vendor/certifi/cacert.pem')
     for pkg, path, target in [('git', 'share/git-core/templates', 'git-template'), ('ncurses', 'share/terminfo', 'terminfo')]:
         source = roots[pkg] / path
         if source.exists(): shutil.copytree(source, assets / target)
     extra_licenses = ROOT / 'runtime/licenses'
     if extra_licenses.exists(): shutil.copytree(extra_licenses, assets / 'licenses/upstream', dirs_exist_ok=True)
+    # Catch missing dependencies at build time rather than on a user's phone.
+    system_libraries = {'libc.so', 'libm.so', 'libdl.so', 'liblog.so', 'libandroid.so'}
+    for lib in native.glob('*.so'):
+        dynamic = subprocess.check_output([str(readelf), '-d', str(lib)], text=True)
+        for needed in re.findall(r'\(NEEDED\).*?\[(.*?)\]', dynamic):
+            if needed not in system_libraries and not (native / needed).is_file():
+                raise ValueError(f'Unbundled native dependency: {lib.name} needs {needed}')
     (assets / 'packages.lock.json').write_text(json.dumps(lock, indent=2) + '\n')
-    manifest = {'version': '0.6.0-' + args.distribution, 'distribution': args.distribution, 'abi': lock['abi'], 'commands': command_map,
+    manifest = {'version': '0.8.0-' + args.distribution, 'distribution': args.distribution, 'abi': lock['abi'], 'commands': command_map,
+                'libraryNames': {old.decode(): new.decode() for old, new in rename.items()},
+                'pythonVersion': '3.14', 'pythonLinks': python_links,
+                'assetHashes': {str(p.relative_to(assets)): hashlib.sha256(p.read_bytes()).hexdigest()
+                                for p in sorted(assets.rglob('*')) if p.is_file()},
                 'files': sorted(str(p.relative_to(assets)) for p in assets.rglob('*') if p.is_file())}
     (assets / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
     print(f'Prepared {len(files)} native executables/libraries for {lock["abi"]}')

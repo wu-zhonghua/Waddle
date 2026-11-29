@@ -169,22 +169,31 @@ class CommandSuggestionIntegrationTest {
     @Test fun drawerSoftKeyboardGoExecutesExactlyOnce() = exerciseDrawer(useIme = true)
 
     @Test fun errorDiagnosisShowsFixButOnlyRunsAfterConfirmation() = exerciseDrawer(useIme = false, diagnose = true)
+    @Test fun pythonDraftRunsOnlyAfterConfirmation() = exerciseDrawer(useIme = false, python = true)
+    @Test fun pythonTracebackDiagnosisRunsEditedFixAfterConfirmation() = exerciseDrawer(useIme = false, diagnose = true, python = true)
 
-    private fun exerciseDrawer(useIme: Boolean, diagnose: Boolean = false) {
+    private fun exerciseDrawer(useIme: Boolean, diagnose: Boolean = false, python: Boolean = false) {
         val namespace = "ai_drawer_${System.nanoTime()}"
         val store = AiSettings(context, namespace)
         store.save(AiProvider.CUSTOM, "https://test.example/v1", "fixture-model", "not-a-real-key")
         try {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            val client = main { CommandSuggester(context, store) {
+            val client = main { CommandSuggester(context, store, backendPreferenceName = namespace) {
                 AiClient { url -> object : java.net.HttpURLConnection(url) {
                     override fun connect() {}
                     override fun disconnect() {}
                     override fun usingProxy() = false
-                    override fun getOutputStream() = java.io.ByteArrayOutputStream()
+                    val sent = java.io.ByteArrayOutputStream()
+                    override fun getOutputStream() = sent
                     override fun getResponseCode() = 200
                     override fun getInputStream(): java.io.InputStream {
-                        val content = org.json.JSONObject().put("command", "pwd").put("explanation", "先确认当前目录，再修改路径。")
+                        if (python) {
+                            val request = org.json.JSONObject(sent.toString("UTF-8")).getJSONArray("messages")
+                            assertTrue(request.getJSONObject(0).getString("content").contains("python"))
+                            if (diagnose) assertTrue(request.getJSONObject(1).getString("content").contains("ZeroDivisionError"))
+                        }
+                        val content = org.json.JSONObject().put("command", if (python) "python3 -c 'print(42)'" else "pwd")
+                            .put("explanation", if (python && diagnose) "ZeroDivisionError：除数不能为零，修改报错行的除数。" else "先确认当前目录，再修改路径。")
                         val body = org.json.JSONObject().put("choices", org.json.JSONArray().put(org.json.JSONObject()
                             .put("finish_reason", "stop").put("message", AiClient.message("assistant", content.toString()))))
                         return java.io.ByteArrayInputStream(body.toString().toByteArray())
@@ -201,7 +210,7 @@ class CommandSuggestionIntegrationTest {
                 await("UI shell not ready") { session.promptReady }
                 shell(session, "cd '${directory.path}'")
                 if (diagnose) {
-                    shell(session, "ls missing-waddle-fixture")
+                    shell(session, if (python) "python3 -c 'print(1/0)'" else "ls missing-waddle-fixture")
                     tapText("退出码 ${main { session.lastExitCode }} · 让 AI 看看")
                 } else tapText("问 AI，写命令")
                 val question = awaitFields(1).single()
@@ -215,7 +224,8 @@ class CommandSuggestionIntegrationTest {
                 val field = awaitFields(2).last()
                 assertTrue(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
                     putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
-                        "mkdir -p child\ncd child\nprintf 'once\\n' >> count\nexport WADDLE_DRAWER_VALUE=kept")
+                        if (python) "mkdir -p child\ncd child\npython3 -c \"from pathlib import Path; p=Path('count'); p.write_text(p.read_text()+'once\\\\n' if p.exists() else 'once\\\\n')\"\nexport WADDLE_DRAWER_VALUE=kept"
+                        else "mkdir -p child\ncd child\nprintf 'once\\n' >> count\nexport WADDLE_DRAWER_VALUE=kept")
                 }))
                 field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
                 assertTrue(field.performAction(AccessibilityNodeInfo.ACTION_FOCUS))

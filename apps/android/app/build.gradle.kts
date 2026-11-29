@@ -16,8 +16,8 @@ android {
         applicationId = "dev.waddle.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.6.0-$distribution"
+        versionCode = 8
+        versionName = "0.8.0-$distribution"
         buildConfigField("boolean", "BUNDLED_AGENTS", (distribution == "international").toString())
         testInstrumentationRunner = "dev.waddle.android.WaddleTestRunner"
         ndk { abiFilters += listOf(providers.gradleProperty("waddleAbi").getOrElse("arm64-v8a")) }
@@ -62,7 +62,13 @@ tasks.named("preBuild") {
         if (distribution == "domestic") check(!file(runtimeDir).walkTopDown().any {
             it.name in setOf("libwaddle_codex.so", "libwaddle_helper_.so", "libwaddle_supervisor.so")
         }) { "Domestic runtime contains agent binaries" }
+        check(manifest.contains("\"pythonVersion\": \"3.14\"")) { "Prepare the Python runtime before building" }
         val abi = providers.gradleProperty("waddleAbi").getOrElse("arm64-v8a")
+        check(manifest.contains("\"pkg\": \"libwaddle_pkg.so\"") &&
+            file("$runtimeDir/jniLibs/$abi/libwaddle_package_exec.so").isFile &&
+            file("$runtimeDir/assets/runtime/package-catalog.json").isFile) {
+            "Prepare the package-enabled runtime before building"
+        }
         check(file("$runtimeDir/jniLibs/$abi/libwaddle_bash.so").isFile) {
             "Embedded runtime ABI mismatch: prepare-runtime.py --abi $abi before building"
         }

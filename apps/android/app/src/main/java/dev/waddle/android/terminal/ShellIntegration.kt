@@ -18,12 +18,13 @@ internal object ShellIntegration {
     fun agentRc(directory: File): String = """
         codex() (
             local mode=ask
+            local python_context='developer_instructions="Waddle Android bundles Python 3.14 (python/python3, csv, json, sqlite3, zipfile, HTTPS) and pip for pure Python wheels such as requests/openpyxl. Use python3 for scripts and data processing. Install optional tools with pkg install nodejs ffmpeg ssh zip unzip numpy; Node includes npm and numpy integrates with Python. Use pkg search/list/uninstall/update; pkg reset --yes removes optional packages only. Request user approval for every command. No native builds, pandas, Pillow, sudo or apt. Python shares the shell cwd and Android storage permissions."'
             case "§{1-}" in
                 --waddle-chat) mode=chat; shift ;;
                 --waddle-terminal) mode=terminal; shift ;;
-                ?*) command codex "§@"; return ;;
+                ?*) command codex -c "§python_context" "§@"; return ;;
             esac
-            if [[ §mode == terminal ]]; then command codex "§@"; return; fi
+            if [[ §mode == terminal ]]; then command codex -c "§python_context" "§@"; return; fi
             local request=${quote(directory.path)}/agent-§BASHPID-§RANDOM
             trap 'command rm -f "§request" "§request.reply"' EXIT
             trap 'exit 130' INT TERM
@@ -36,7 +37,7 @@ internal object ShellIntegration {
             done
             IFS= builtin read -r answer < "§request.reply"
             case "§answer" in
-                terminal) command codex "§@" ;;
+                terminal) command codex -c "§python_context" "§@" ;;
                 chat) builtin printf 'Codex 对话已打开 · 可在 Waddle 中返回对话。\n' ;;
                 *) return 1 ;;
             esac

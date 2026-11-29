@@ -88,14 +88,43 @@ class CodexApprovalIntegrationTest {
             }
             emit(JSONObject().put("id", message.get("id")).put("result", result))
         }
-        fun approval() = emit(JSONObject().put("id", "approval-$id").put("method", "item/commandExecution/requestApproval")
-            .put("params", JSONObject().put("threadId", id).put("turnId", "turn-$id").put("command", "fixture command")))
+        fun approval(command: String = "fixture command", suffix: String = "") = emit(JSONObject().put("id", "approval-$id$suffix").put("method", "item/commandExecution/requestApproval")
+            .put("params", JSONObject().put("threadId", id).put("turnId", "turn-$id").put("command", command)))
         override fun getInputStream(): InputStream = source
         override fun getOutputStream(): OutputStream = sink
         override fun getErrorStream(): InputStream = ByteArrayInputStream(byteArrayOf())
         override fun waitFor(): Int = 0
         override fun exitValue(): Int = 0
         override fun destroy() { if (!closed) { closed = true; bytes.offer(-1) } }
+    }
+
+    @Test fun packageInstallationAndConversionEachWaitForApproval() {
+        val folder = File(context.cacheDir, "package-approval-${System.nanoTime()}").apply { mkdirs() }
+        val peer = Peer("packages", folder)
+        val namespace = "package_approval_${System.nanoTime()}"
+        val client = main { CodexController(context, folder, namespace, startProcess = { peer }) }
+        try {
+            main { client.connect() }; await("Peer not ready") { client.signedIn }
+            main { client.send("帮我装 ffmpeg，把这个视频转成 mp3") }
+            await("Turn missing") { peer.requests.any { it.optString("method") == "turn/start" } }
+            val instructions = peer.requests.single { it.optString("method") == "thread/start" }.getJSONObject("params")
+            assertTrue(instructions.getString("developerInstructions").contains("pkg install"))
+            assertEquals("untrusted", instructions.getString("approvalPolicy"))
+            peer.approval("pkg install ffmpeg")
+            await("Install approval missing") { client.approvals.size == 1 }
+            assertFalse(peer.requests.any { it.optString("id") == "approval-packages" })
+            main { client.answerApproval(client.approvals.single(), true) }
+            await("Install not allowed") { peer.requests.any { it.optString("id") == "approval-packages" && it.optJSONObject("result")?.optString("decision") == "accept" } }
+            peer.approval("ffmpeg -i video.mp4 audio.mp3", "-convert")
+            await("Conversion approval missing") { client.approvals.size == 1 }
+            assertFalse(peer.requests.any { it.optString("id") == "approval-packages-convert" })
+            main { client.answerApproval(client.approvals.single(), false) }
+            await("Conversion rejection missing") { peer.requests.any { it.optString("id") == "approval-packages-convert" && it.optJSONObject("result")?.optString("decision") == "decline" } }
+        } finally {
+            main { client.disconnect() }
+            context.getSharedPreferences(namespace, 0).edit().clear().commit()
+            folder.deleteRecursively()
+        }
     }
 
     @Test fun independentConversationsUseOwnCwdAndPreservePendingApproval() {

@@ -33,6 +33,7 @@ class CodexController(
     },
     initialThreadId: String? = null,
 ) {
+    private val runtimeInstructions = "You run inside Waddle on Android, in the supplied cwd, with shared HOME and login. Available: bash, git, rg, curl, python/python3 (Python 3.14 with csv/json/sqlite3/zipfile/HTTPS), pip (pure Python wheels, e.g. requests/openpyxl; no native compilation or pandas/Pillow). Install optional tools with pkg install nodejs ffmpeg ssh zip unzip numpy (Node includes npm; numpy integrates with bundled Python). pkg search/list/uninstall/update and pkg reset --yes are available. Packages use domestic mirrors. Ask approval for every command; never bypass a rejection. Use Python for CSV, calculations and file processing; invoke .py scripts with python3 and shell scripts with bash. Python uses the same cwd and storage permissions. Respect approval rejections; never retry rejected actions by another path. Stay within the requested workspace; never read auth files. Answer in the user’s language."
     val runtime = WaddleRuntime(context)
     private val fileScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val imageStorage = File(context.filesDir, "codex-images")
@@ -170,7 +171,7 @@ class CodexController(
             val params = JSONObject().put("cwd", workingDirectory.path)
                 .put("approvalPolicy", "untrusted").put("approvalsReviewer", "user").put("sandbox", "read-only")
                 .put("dynamicTools", JSONArray())
-                .put("developerInstructions", "You run inside Waddle on Android, in the supplied cwd, with shared HOME and login. Available: bash, git, rg, curl. Invoke scripts with bash. Respect approval rejections; never retry rejected actions by another path. Stay within the requested workspace; never read auth files. Answer in the user’s language.")
+                .put("developerInstructions", runtimeInstructions)
             call("thread/start", params) {
                 startingThread = false
                 rememberThread(it.getJSONObject("thread").getString("id"))
@@ -273,7 +274,7 @@ class CodexController(
             val directory = runCatching { checkedDirectory(File(metadata.getJSONObject("thread").getString("cwd"))) }
                 .getOrElse { error = "无法恢复会话：${it.message}"; busy = false; return@read }
             call("thread/resume", JSONObject().put("threadId", previous).put("cwd", directory.path)
-                .put("approvalPolicy", "untrusted").put("approvalsReviewer", "user").put("sandbox", "read-only")) {
+                .put("approvalPolicy", "untrusted").put("approvalsReviewer", "user").put("sandbox", "read-only").put("developerInstructions", runtimeInstructions)) {
                 val thread = it.getJSONObject("thread")
                 workingDirectory = directory
                 rememberThread(thread.getString("id")); onDirectoryChanged(); messages.clear()

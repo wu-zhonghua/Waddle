@@ -110,12 +110,12 @@ class AiIntegrationTest {
         assertEquals("", AiClient.parseSuggestion("{\"command\":\"\",\"explanation\":\"请先确认路径\"}").command)
     }
 
-    @Test fun cancellationDropsLateRepliesAndNewRequestKeepsItsOwnContext() = withStore { settings, _ ->
+    @Test fun cancellationDropsLateRepliesAndNewRequestKeepsItsOwnContext() = withStore { settings, namespace ->
         settings.save(AiProvider.CUSTOM, "https://compatible.example/v1", "test-model", "not-real")
         val gate = CountDownLatch(1)
         val peers = mutableListOf<Peer>()
         var count = 0
-        val client = main { CommandSuggester(context, settings) {
+        val client = main { CommandSuggester(context, settings, backendPreferenceName = namespace) {
             val first = count++ == 0
             AiClient { url -> Peer(url, 200, completion(if (first) "{\"command\":\"touch stale\",\"explanation\":\"late\"}" else
                 "{\"command\":\"pwd\",\"explanation\":\"当前路径\"}"), if (first) gate else null).also { synchronized(peers) { peers += it } } }

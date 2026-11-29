@@ -51,6 +51,26 @@
     "readline": "https://github.com/termux/termux-packages/tree/15e04b447d07a1f82bd824797490cebc88837850/packages/readline",
     "ripgrep": "https://github.com/termux/termux-packages/tree/15e04b447d07a1f82bd824797490cebc88837850/packages/ripgrep",
     "zlib": "https://github.com/termux/termux-packages/tree/15e04b447d07a1f82bd824797490cebc88837850/packages/zlib",
-    "curl": "https://github.com/termux/termux-packages/tree/15e04b447d07a1f82bd824797490cebc88837850/packages/libcurl"
+    "curl": "https://github.com/termux/termux-packages/tree/15e04b447d07a1f82bd824797490cebc88837850/packages/libcurl",
+    "python": "https://github.com/termux/termux-packages/tree/cf9876725d706c9ca64b9b8d07c472d5c85bb605/packages/python",
+    "python-pip": "https://github.com/termux/termux-packages/tree/cf9876725d706c9ca64b9b8d07c472d5c85bb605/packages/python-pip",
+    "gdbm": "https://github.com/termux/termux-packages/tree/cf9876725d706c9ca64b9b8d07c472d5c85bb605/packages/gdbm",
+    "libandroid-posix-semaphore": "https://github.com/termux/termux-packages/tree/cf9876725d706c9ca64b9b8d07c472d5c85bb605/packages/libandroid-posix-semaphore",
+    "libbz2": "https://github.com/termux/termux-packages/tree/cf9876725d706c9ca64b9b8d07c472d5c85bb605/packages/libbz2",
+    "libcrypt": "https://github.com/termux/termux-packages/tree/cf9876725d706c9ca64b9b8d07c472d5c85bb605/packages/libcrypt",
+    "libffi": "https://github.com/termux/termux-packages/tree/cf9876725d706c9ca64b9b8d07c472d5c85bb605/packages/libffi",
+    "liblzma": "https://github.com/termux/termux-packages/tree/cf9876725d706c9ca64b9b8d07c472d5c85bb605/packages/liblzma",
+    "libsqlite": "https://github.com/termux/termux-packages/tree/cf9876725d706c9ca64b9b8d07c472d5c85bb605/packages/libsqlite",
+    "ncurses-ui-libs": "https://github.com/termux/termux-packages/tree/cf9876725d706c9ca64b9b8d07c472d5c85bb605/packages/ncurses",
+    "zstd": "https://github.com/termux/termux-packages/tree/cf9876725d706c9ca64b9b8d07c472d5c85bb605/packages/zstd"
+  },
+  "python_recipes_commit": "cf9876725d706c9ca64b9b8d07c472d5c85bb605",
+  "python_source": {
+    "url": "https://www.python.org/ftp/python/3.14.10/Python-3.14.10.tar.xz",
+    "sha256": "de414a57119abef52784d8993e341d53aed635fc2b05c2607d9f98a2c5b72032"
+  },
+  "pip_source": {
+    "url": "https://github.com/pypa/pip/archive/refs/tags/26.3.tar.gz",
+    "sha256": "fb51108c23d88269d37da5813d97b5b27395c824b751ba1141a5cf408bcdd658"
   }
 }

@@ -41,8 +41,8 @@ Claude 侧用 `/dev` skill（[.claude/skills/dev/SKILL.md](../../.claude/skills/
 
 | 文档 | 标题 | 状态 | 上一份 |
 |---|---|---|---|
-| [2026-11-29-02-android-packages](2026-11-29-02-android-packages.md) | 安卓版能装软件包：一条命令装 Node、ffmpeg、SSH 等工具，Codex 也能自己装 | 待实现 | 无（在 2026-11-29-01 之后做） |
-| [2026-11-29-01-android-python](2026-11-29-01-android-python.md) | 安卓版装上就能用 Python：终端里直接敲 python，pip 能装常用的纯 Python 库 | 待实现 | 无 |
+| [2026-11-29-02-android-packages](2026-11-29-02-android-packages.md) | 安卓版能装软件包：一条命令装 Node、ffmpeg、SSH 等工具，Codex 也能自己装 | 验收不通过 | 无（在 2026-11-29-01 之后做） |
+| [2026-11-29-01-android-python](2026-11-29-01-android-python.md) | 安卓版装上就能用 Python：终端里直接敲 python，pip 能装常用的纯 Python 库 | 验收通过 | 无 |
 | [2026-11-24-01-android-ci-green-international](2026-11-24-01-android-ci-green-international.md) | GitHub 上国际版设备测试也要全部通过（23-01、23-02 没做到的部分） | 待实现 | [2026-11-23-01](2026-11-23-01-android-ci-green.md)、[2026-11-23-02](2026-11-23-02-product-ui-redesign.md) |
 | [2026-11-23-04-website-all-platforms](2026-11-23-04-website-all-platforms.md) | 官网改成全平台：macOS、Windows、Linux 和安卓手机都能用的 AI 终端 | 验收通过 | 无（扩展 2026-11-23-03） |
 | [2026-11-23-03-website-framework](2026-11-23-03-website-framework.md) | Waddle 官网首页框架：默认英文、可切中文，样子跟 App 设计规范走 | 验收通过 | 无（在 2026-11-23-02 之后做） |
@@ -59,3 +59,5 @@ Claude 侧用 `/dev` skill（[.claude/skills/dev/SKILL.md](../../.claude/skills/
 本轮实现补充（2026-11-23）：23-01 已实现产品 cwd / 导航修复与不取消其余组合的 CI 矩阵；23-02 阶段 1、2 已一次完成，设计规范与改前/改后截图已归档。本地 API 35 ARM64 四组合各 61 测试、0 失败，两种发行版的 ARM64 / x86_64 构建、lint 与宿主单测通过；桌面既有检查通过，未改桌面源码。仅使用 Youzai_API_35，以 wm size/density 模拟 Fold7 展开/合上；未使用真机或真实账号/Key。未提交、推送或切换分支，GitHub 连续两次全绿仍待提交后验收；04 阶段 2、3 未实施。
 
 验收（2026-11-24）：23-01、23-02（阶段 1、2）、05 的代码已提交并推到 main（`d86eb49a`）。**05 验收通过**；真实登录下的恢复沿用实现者的 Fold7 记录，待用户在手机上确认。**23-01、23-02 验收不通过**：本地四组设备测试、构建、桌面都通过，界面重做在模拟器上逐项看过，功能都在。但 GitHub 上国际版两组设备测试失败：新账号页在小屏上要往下滑，测试没跟上；另有一个看图片用例超时。国内版两组、两种构建、Desktop checks 通过。没做到的部分另提 2026-11-24-01，界面小问题另提打磨需求。Fold7 锁屏，真机布局待用户看。
+
+验收（2026-11-29）：29-01（安卓带 Python）、29-02（`pkg` 装软件包）一起实现、一起验收，只用 Waddle_API_35，Fold7 没连。**29-01 验收通过**：任意目录 python、交互模式、pip 装 requests / openpyxl、numpy 走 pip 时的提示、强停和覆盖安装后还在、Codex 用 Python 生成命令和解释报错都做到；内置模型的两项没有 Key，需用户验。**29-02 验收不通过**：装 Node、ffmpeg、SSH、zip / unzip、NumPy，程序再启动程序，Codex 自己装包，持久化和 `pkg reset` 都在模拟器上做到了；但设备上用 pkg 装过 numpy 后，`pip install numpy` 提示自相矛盾且退出码 0，两个 Python 设备测试失败；另有卸载后旧终端的提示、`pkg reset` 的文案两个小问题，见 29-02 的验收记录。

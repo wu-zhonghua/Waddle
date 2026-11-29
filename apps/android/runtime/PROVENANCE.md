@@ -1,5 +1,57 @@
 # Waddle embedded runtime
 
+## 2026-11-29: bundled Python (0.7.0)
+
+Both distributions add the original Termux Android/Bionic **Python 3.14.10** and
+**python-pip 26.3-1** archives plus gdbm, libandroid-posix-semaphore, libbz2,
+libcrypt, libffi, liblzma, libsqlite, ncurses-ui-libs and zstd. ARM64 and x86_64
+locks retain the previous entries unchanged and add 11 selections per ABI.
+There are now 60 distinct original archives, 230,934,068 bytes total (31 selected
+per international ABI, 30 domestic; CA certificates and pip are architecture-independent).
+New inputs add 14,385,636 bytes. Preparation remains offline and hash-checked.
+
+The new source recipes and patches are pinned separately to termux-packages
+`cf9876725d706c9ca64b9b8d07c472d5c85bb605` in `sources.json`; existing tools keep
+their previous recipe commit. Python and pip source archive URLs and SHA-256 are
+also recorded. Python 3.14 is maintained through October 2030 according to the
+[Python version status](https://devguide.python.org/versions/). This does not
+replace the corresponding-source obligations when publishing binaries.
+
+Local adaptations, fully expressed in `tools/prepare-runtime.py` and
+`runtime/python/`:
+
+- The interpreter and every stdlib native extension are installer-owned APK
+  `lib*.so` files. Private `lib/python3.14/lib-dynload` symlinks retain CPython's
+  original import filenames. SONAME/NEEDED equal-length replacements are applied
+  to these modules too. Repeated Termux RUNPATH components relocate to `$ORIGIN`.
+  SQLite's no-SONAME library is packaged under the `libsqlite3.so` link name that
+  CPython needs; its unused Tcl binding is omitted. The script checks native
+  dependency closure for each ABI, allowing only Android public system libraries.
+- Python source/data and pip are stored in a deterministic zip and extracted
+  through staging. Asset hashes invalidate stale installations. User packages in
+  `HOME/.local/lib/python3.14/site-packages` are separate from managed stdlib and
+  survive runtime replacement. `PYTHONHOME`, `PYTHONUSERBASE`, UTF-8, Readline REPL
+  and the shared CA environment are set for shell, scripts and Codex processes.
+- `pip-launcher.c` is Waddle-authored GPL-3.0-only code, built with the same NDK
+  and 16-KiB page alignment as the supervisor. It starts the adjacent interpreter
+  as `-m pip`; no downloaded executable or app-writable script is executed.
+- pip's `__main__.py` is overlaid by our small entry point. `_waddle_pip.py`
+  adapts the pinned pip API: only `none-any` wheel tags, binary-only resolution,
+  explicit rejection of linked source/editable requirements before build hooks,
+  user-site installs, bounded network timeouts/retries, and protection of managed
+  distributions against uninstall. Bundled pip is updated through the APK.
+  These are compatibility constraints, not a sandbox for Python code.
+- The upstream certifi absolute CA symlink is replaced with the identical pinned
+  CA bytes inside pip. urllib, requests and pip keep TLS verification enabled.
+  No insecure SSL bypass or package source is configured.
+- Upstream tests, bytecode, headers, ensurepip, idlelib and tkinter are omitted;
+  no native third-party compilation toolchain, venv bootstrap or GUI is promised.
+  Python, pip and dependency notices from both `share/doc` and `share/licenses`
+  are copied to APK assets; original archives remain unchanged. Python retains
+  PSF-2.0 and bundled component notices, pip MIT, and libraries their own notices
+  (including GNU gdbm GPL-3.0). No vendored terminal source was changed.
+
+
 ## 2026-11-22: bundled agents stage 1 (0.6.0)
 
 International builds restore the original, hash-pinned Codex 0.170.0 and helper
@@ -141,3 +193,13 @@ on targetSdk 35. Run text scripts via `bash script.sh` / `sh script.sh`. Additio
 native tools require packaging and validation. Model inference still needs a
 network connection. Android's per-app UID boundary remains; reliable isolation
 between an agent and other files inside that same UID is not established.
+
+
+## Optional package environment (0.8.0, 2026-11-29)
+
+- Added Waddle-authored GPL-3.0-only `package-exec.c` and `_waddle_pkg.py`. No Termux terminal component source was changed by this feature. The execution adapter interposes libc exec/spawn and `/proc/self/exe` lookup to route app-private ELF via Android linker64 and interpret shebang scripts. It is compatibility code, not a sandbox.
+- Optional packages are downloaded at user request, not bundled into the APK. `runtime/packages/{aarch64,x86_64}.json` records exact upstream versions, SHA-256, compressed/unpacked sizes, dependencies and homepages. Catalogs originate from the Termux main indexes fetched on 2026-11-29 over TUNA HTTPS. Maintainers regenerate with `tools/lock-optional-packages.py INDEX.gz --abi ARCH`, review the catalog and rerun device tests before delivery.
+- Primary source: `https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/`; fallback: `https://mirrors.ustc.edu.cn/termux/termux-main/`. Both mirror upstream Termux packages (`https://github.com/termux/termux-packages`). npm’s default registry is `https://registry.npmmirror.com`; npm's own package metadata/integrity verification is retained.
+- Curated roots: Node.js 26.13.1 + npm 12.2.3, ffmpeg 9.1, OpenSSH 10.6p2, zip 3.0-7, unzip 6.0-11, NumPy 2.5.5; 99 optional packages including dependencies per ABI. Bundled dependencies remain APK-owned. Package copyright/license files under `share` remain in the installed generation. Original third-party license obligations continue to apply; publishing redistributed binaries requires corresponding sources where required.
+- Local adaptation at install time: equal-length `/data/data/com.termux/files/usr` → `/data/data/dev.waddle.android/p` relocation, the same versioned-library name map as the bundled runtime, safe relative symlinks, upstream Shell path mapping, built-in interpreter links refreshed after APK replacement, and SSH home config relocation. Headers/static archives and sshd/ssh-agent/sftp-server entrypoints are omitted; maintainer scripts are not run. No automatic service startup. NumPy loads into bundled Python 3.14 via PYTHONPATH.
+- APK includes only the catalog, adapter and Python manager. No SDK paths, downloaded package archives, test keys, server output or credentials are source inputs.

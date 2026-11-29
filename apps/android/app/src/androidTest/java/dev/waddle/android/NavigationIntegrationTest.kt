@@ -83,7 +83,21 @@ class NavigationIntegrationTest {
         // Accessibility nodes can precede Compose's applied BackHandler and callbacks.
         instrumentation.uiAutomation.waitForIdle(300, 5_000)
     }
-    private fun closeDrawer() {
+    private fun closeDrawer(scenario: ActivityScenario<MainActivity>) {
+        // Back first dismisses an IME left open by a previous ActivityScenario.
+        // Assert drawer navigation only after that separate window has closed.
+        scenario.onActivity { activity ->
+            activity.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                .hideSoftInputFromWindow(activity.window.decorView.windowToken, 0)
+        }
+        await("Keyboard did not hide before testing drawer Back") {
+            var hidden = false
+            scenario.onActivity { activity ->
+                hidden = androidx.core.view.ViewCompat.getRootWindowInsets(activity.window.decorView)
+                    ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) != true
+            }
+            hidden
+        }
         settleUi()
         instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
         await("Drawer did not close") { !visible("会话") }
@@ -256,7 +270,7 @@ class NavigationIntegrationTest {
                 swipeOpenDrawer()
                 val texts = nodes().mapNotNull { it.text?.toString() }
                 assertTrue(texts.indexOf("文件") < texts.indexOf("会话"))
-                closeDrawer()
+                closeDrawer(scenario)
                 assertEquals(fixture.canonicalFile, main { workspace.files.current?.file })
                 click("文件选项"); click("切换当前终端到此目录")
                 await("Explicit cd did not finish") { main { session.promptReady && session.cwd == fixture.canonicalPath } }
@@ -275,7 +289,7 @@ class NavigationIntegrationTest {
                 assertFalse(main { workspace.sessions.contains(second) })
                 assertTrue(main { session.running })
                 await("Close confirmation still visible") { !visible("关闭终端") && visible("会话") }
-                closeDrawer()
+                closeDrawer(scenario)
             } finally {
                 main { workspace.close(session); previous?.let(workspace::select); workspace.files.openLocal(workspace.runtime.home) }
                 fixture.deleteRecursively()
@@ -315,19 +329,25 @@ class NavigationIntegrationTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             val workspace = workspace(scenario)
             org.junit.Assume.assumeFalse(BuildConfig.BUNDLED_AGENTS || workspace.suggestions.settings.configured())
-            val session = main { workspace.selected!! }
-            click("问 AI，写命令")
-            await("Setup guidance missing") { visible("先配置 AI 模型") }
-            click("去设置")
-            await("Model settings missing") { visible("AI 模型") }
-            click("完成")
-            assertTrue(main { session.running })
-            val epoch = main { session.promptEpoch }
-            main { session.terminal.write("false\r") }
-            await("Error entry missing") { main { session.promptReady && session.promptEpoch > epoch } && visible("退出码 1 · 让 AI 看看") }
-            click("退出码 1 · 让 AI 看看"); click("去设置")
-            await("Model settings missing") { visible("AI 模型") }
-            click("完成")
+            // The service outlives ActivityScenario; another test may leave its
+            // selected shell in read/interrupt state. Own this test's session.
+            val previous = main { workspace.selected }
+            val session = main { workspace.create() }
+            try {
+                await("New shell not ready") { main { session.promptReady && session.terminal.isShellForeground } }
+                click("问 AI，写命令")
+                await("Setup guidance missing") { visible("先配置 AI 模型") }
+                click("去设置")
+                await("Model settings missing") { visible("AI 模型") }
+                click("完成")
+                assertTrue(main { session.running })
+                val epoch = main { session.promptEpoch }
+                main { session.terminal.write("false\r") }
+                await("Error entry missing") { main { session.promptReady && session.promptEpoch > epoch } && visible("退出码 1 · 让 AI 看看") }
+                click("退出码 1 · 让 AI 看看"); click("去设置")
+                await("Model settings missing") { visible("AI 模型") }
+                click("完成")
+            } finally { main { workspace.close(session); previous?.let(workspace::select) } }
         }
     }
 }

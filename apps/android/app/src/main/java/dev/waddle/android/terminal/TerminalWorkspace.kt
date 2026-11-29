@@ -57,8 +57,8 @@ class TerminalWorkspace(context: Context, val suggestions: CommandSuggester = Co
                 "Try: pwd, ls, uname -a, echo hello, top\n" +
                 "Long-press to select text. Use Ctrl + C to interrupt a command.\n\n" +
                 "This shell runs with Waddle's app permissions.\n" +
-                "Bundled commands: bash, git, rg, curl.\n" +
-                "Run local scripts using bash script.sh or sh script.sh.\n"
+                "Bundled commands: bash, git, rg, curl, python, python3, pip.\n" +
+                "Run scripts using python3 script.py or bash script.sh. pip supports pure Python wheels.\nOptional tools: pkg install nodejs ffmpeg ssh zip unzip numpy; pkg help.\n"
         )
     }
 

@@ -1,3 +1,17 @@
+# Current snapshot: Python added on 2026-11-29
+
+Both ABIs now include Python 3.14.10, pip 26.3-1 and their native dependencies.
+**60 original archives, 230,934,068 bytes** (about 220 MiB); 31 selected packages
+per international ABI, 30 per domestic ABI. CA certificates and pip are shared.
+The 21 new archives add 14,385,636 bytes; existing archive bytes are unchanged.
+No package exceeds 100 MiB. The locks, pinned source recipes, licenses and
+[adaptation record](../../runtime/PROVENANCE.md) were updated together. All inputs
+must be retained when committing after acceptance; builds still require no
+runtime downloads. `python3 -m unittest discover -s tools -p 'test_*.py'` verifies
+both full snapshots and domestic selection.
+
+The following is the original 2026-11-21/22 snapshot record:
+
 > 0.6.0 / bundled agents stage 1: international builds select all 39 pinned inputs (20 per ABI); domestic builds select only terminal inputs (19 per ABI). Both Codex archives must accompany the source changes when the reviewer commits. They are ordinary Git inputs below 100 MiB each, not Git LFS or release downloads.
 
 # Pinned upstream runtime dependencies

@@ -1,6 +1,6 @@
 # Waddle for Android
 
-Waddle 0.6.0 is an Android **AI terminal**. The international APK includes Bash, Git, ripgrep, curl, Codex 0.170.0 and their native dependencies. The domestic APK excludes overseas agents. Both keep built-in model settings and work as terminals without AI credentials. No Termux app or computer service is needed. Only stage 1 (Codex) is implemented; Claude Code and Antigravity are not bundled yet.
+Waddle 0.8.0 is an Android **AI terminal**. The international APK includes Bash, Git, ripgrep, curl, Python 3.14.10, pip 26.3, Codex 0.170.0 and their native dependencies. The domestic APK includes the same Python toolchain and excludes overseas agents. Both keep built-in model settings and work as terminals without AI credentials. No Termux app or computer service is needed. Only stage 1 (Codex) is implemented; Claude Code and Antigravity are not bundled yet.
 
 ## Build
 
@@ -14,7 +14,7 @@ python3 tools/prepare-runtime.py --distribution international --ndk "$ANDROID_HO
 ./gradlew assembleDebugAndroidTest
 ```
 
-Runtime preparation is offline. All 39 original upstream packages, including both Codex archives, are pinned in [`third-party/runtime-packages`](third-party/runtime-packages/README.md). The script verifies hashes before extracting selected inputs. International and domestic payloads are isolated under `runtime/generated/{international,domestic}`; Gradle checks the distribution and ABI and rejects agent binaries in the domestic payload. Initial Gradle/SDK dependencies still need internet. See [runtime provenance](runtime/PROVENANCE.md).
+Runtime preparation is offline. All 60 original upstream packages, including both Codex archives, are pinned in [`third-party/runtime-packages`](third-party/runtime-packages/README.md). The script verifies hashes before extracting selected inputs. International and domestic payloads are isolated under `runtime/generated/{international,domestic}`; Gradle checks the distribution and ABI and rejects agent binaries in the domestic payload. Initial Gradle/SDK dependencies still need internet. See [runtime provenance](runtime/PROVENANCE.md).
 
 The default distribution is `international`. To build the domestic APK:
 
@@ -51,7 +51,70 @@ Covering an existing 0.4.0/0.5.0 installation preserves `files/home`, imports, s
 - Image pinch/pan, PDF pages, audio/video playback, Markdown/HTML/text preview, opening in another app, sharing, and saving to phone remain available. The document reader disables JavaScript and external resources. `waddle-open 'path/to/file.png'` opens a file from the current shell, including child Bash processes.
 - Imports are bounded to 512 MiB, 5,000 entries and 32 levels with atomic publication and cancellation. Text previews are bounded to 64 KiB; large images/PDF pages are downsampled. Shares grant read access to a snapshot of the selected file only.
 
-Bash, Git, `rg`, `curl`, Android system commands and `bash script.sh` work locally. Python, Node, SSH, a package manager and Git scripted porcelain are not bundled.
+Bash, Git, `rg`, `curl`, Android system commands and `bash script.sh` work locally. Python and pip also work locally. Node, SSH and media tools can be installed with Waddle’s `pkg` command below. Arbitrary apt repositories and Git scripted porcelain are not bundled.
+
+## Software packages / 软件包
+
+Both distributions include `pkg` (also `waddle-pkg`). It installs a curated set of Android/Termux packages into a separate app-private environment. Built-in Bash, Git, curl, ripgrep, Python, pip and international Codex stay owned by the APK. No Termux app, root, overseas repository or server is required.
+
+```sh
+pkg search                       # 查看支持列表
+pkg search ssh
+pkg install nodejs               # 包含 npm
+node -e 'console.log(6 * 7)'
+npm install is-number            # 默认 registry.npmmirror.com；支持纯 JS 包
+node -e 'console.log(require("is-number")("42"))'
+pkg install ffmpeg ssh zip unzip numpy
+python -c 'import numpy as np; print(np.arange(5).sum())'
+ffmpeg -i '/storage/emulated/0/Download/example.mp4' '/storage/emulated/0/Download/example.mp3'
+unzip '中文文件.zip'
+ssh -i ~/.ssh/id_ed25519 user@computer 'pwd'
+scp -i ~/.ssh/id_ed25519 file.txt user@computer:path/
+pkg list
+pkg uninstall nodejs             # 同时移除不再需要的依赖
+pkg update                       # 更新到本版 App 固定目录中的版本
+pkg reset --yes                  # 全部清掉下载包和缓存，保留用户文件、账号、设置、pip 库
+```
+
+`node`/`npm`, `ssh`/`scp`, and `numpy` are accepted installation aliases. `pkg search` lists supported tools; other packages receive an explicit unsupported/not-found message. Source builds, native npm addons, pandas/Pillow, X11, root services and SSH servers are outside this catalog. `pip install numpy` explains that NumPy must be installed with `pkg install numpy`.
+
+Downloads use **Tsinghua TUNA** first and **USTC** as fallback, both over HTTPS. The APK contains version, size, SHA-256 and dependency locks for ARM64 and x86_64 (`runtime/packages/*.json`); it does not download a rolling executable index. `pkg update` updates installed tools to that APK’s tested catalog. New upstream versions require an updated Waddle APK/catalog; an expired mirror version produces a retry/update-App message. npm uses the domestic `https://registry.npmmirror.com` by default; override with npm’s `--registry` when needed. These are third-party mirrors, not Waddle hosting. Upstream recipes: [Termux packages](https://github.com/termux/termux-packages); mirror setup: [TUNA](https://mirrors.tuna.tsinghua.edu.cn/help/termux/).
+
+Four concurrent downloads print package/size/completion progress. A process lock prevents simultaneous installs from different terminals. Checksums, safe archive paths and free-space checks precede activation; downloads/extraction happen in a staging generation, then a symlink is atomically switched. Interrupted installs leave the prior environment active. Re-run the command to reuse verified downloads; `pkg reset --yes` also works offline. A reset removes package-manager-owned generations and caches only, including their NumPy copy. It leaves `HOME` (including npm projects/global user files, pip libraries, `.ssh`, `.codex`), model settings and bundled tools intact. Close running optional programs before updating or resetting their files.
+
+Programs are available in every terminal and cwd; the APK-installed execution adapter handles downloaded ELF, shebang scripts and child process creation through Android’s linker. NumPy is added to the bundled Python’s module path. App restart and APK covering install retain the environment. The fixed-length upstream path relocation currently requires the standard `dev.waddle.android` package in Android user 0; other application IDs/users are not supported for downloaded packages. Android storage permissions still govern access to phone folders.
+
+Codex chat/terminal and **问 AI，写命令** know these commands. Ask “帮我装 ffmpeg，把这个视频转成 mp3” or “装 unzip 并解压这个文件”; review each proposed operation and allow it before execution. Files can play the resulting MP3 in the same folder. **设置与运行环境 → 已装软件包** lists explicitly installed tools and versions (reopen the page after installation).
+
+For opted-in network acceptance on a disposable **Waddle_API_35** emulator, run instrumentation with `-e class dev.waddle.android.PackageIntegrationTest -e waddlePackagesNetwork true`. It checks installation, npm/Node children, Python/ffmpeg conversion, Chinese ZIP filenames, NumPy, uninstall and update. Then force-stop, cover-install the APK and run the same class with `-e waddlePackagesPersist true` to verify persistence and reset. Default CI tests are offline and cover executable/script/subprocess compatibility. Do not enable destructive package lifecycle acceptance on a personal device.
+
+## Python and pip
+
+Both distributions include **Python 3.14.10** (a maintained Python 3.14 release) and **pip 26.3**. No first-run download or Termux setup is needed. `python`, `python3` and `python3.14` work from every terminal cwd, including phone folders with all-files access. Run `python3 script.py`, `python3 -c 'print(2 + 3)'`, or `python` for the Readline REPL (multiline input, arrows/history, `exit()` and Ctrl+D). Standard modules include csv, json, sqlite3, re, datetime, zipfile and HTTPS via ssl/urllib; certificate verification remains enabled.
+
+```sh
+python3 --version
+pip install requests openpyxl
+python3 -c 'import requests; print(requests.get("https://example.com", timeout=20).status_code)'
+python3 - <<'PY'
+from pathlib import Path
+import csv
+from openpyxl import Workbook
+with open("files.csv", "w", newline="", encoding="utf-8") as f:
+    csv.writer(f).writerows([[p.name] for p in Path(".").iterdir()])
+book = Workbook()
+book.active.append(["Python", 42])
+book.save("example.xlsx")
+PY
+```
+
+Open that same folder in **文件** to see the CSV and spreadsheet. **问 AI，写命令** (built-in model or international Codex) and Codex chat know Python is available; generated Python commands still require confirmation. **让 AI 看看** receives the Python traceback and exit code for diagnosis.
+
+`pip`, `pip3` and `python -m pip` accept **pure Python wheels** (`*-none-any.whl`) such as requests/openpyxl and their pure Python dependencies. They reject source archives, editable/source installs and native extensions before running a build backend; pandas and Pillow are not supported; use `pkg install numpy` for NumPy. A Chinese message explains the limitation. Network retries are bounded; certificate and connection failures remain errors, never silently disable HTTPS verification. Alternative HTTPS indexes can be selected with normal pip `--index-url` (network availability depends on your region).
+
+Libraries live in private `HOME/.local/lib/python3.14/site-packages`, separate from APK-managed Python. Force-stop/restart and covering this app version preserve them, user files, settings and login. `--target`, `--prefix`, `--root` and replacement/removal of bundled pip are unsupported; update the APK to update bundled Python/pip. Source compilation, venv/ensurepip tooling, tkinter and Jupyter are outside this bundled toolchain. Waddle’s execution adapter also handles executable shebang scripts; invoke a pure Python package’s module with `python -m package` when it provides one. pip-installed console scripts remain in `HOME/.local/bin` (use their full path or add that directory to your PATH).
+
+Python device regressions run in the ordinary instrumentation suite. On the **Waddle_API_35** emulator, opt into live PyPI/HTTPS checks with `-e waddlePythonNetwork true`; use `-e waddleStorage granted` only after granting all-files access. The optional `waddlePythonPersist` check is for the explicit upgrade scenario described in [implementation notes](../../docs/dev/2026-11-29-01-android-python.md), not a fresh CI installation. These tests use no AI credentials. Real model output still needs a configured account and manual acceptance.
 
 ## AI model settings
 

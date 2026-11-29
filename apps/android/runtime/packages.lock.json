@@ -122,6 +122,72 @@
       "Version": "8.23.0",
       "Filename": "pool/main/c/curl/curl_8.23.0_aarch64.deb",
       "SHA256": "e57a9975a828eb48790bec0da950795af165aa714f6a33d266c45a4e2898aa85"
+    },
+    {
+      "Package": "gdbm",
+      "Version": "1.26-1",
+      "Filename": "pool/main/g/gdbm/gdbm_1.26-1_aarch64.deb",
+      "SHA256": "c378de833aae3cf41f3028491ea11836479d9833ab653edc27d0c0e0e691d5c5"
+    },
+    {
+      "Package": "libandroid-posix-semaphore",
+      "Version": "0.1-4",
+      "Filename": "pool/main/liba/libandroid-posix-semaphore/libandroid-posix-semaphore_0.1-4_aarch64.deb",
+      "SHA256": "0efa8677a0166315ba4e685863712eba0ca0a1732827492f38226e2723730c7a"
+    },
+    {
+      "Package": "libbz2",
+      "Version": "1.0.8-8",
+      "Filename": "pool/main/libb/libbz2/libbz2_1.0.8-8_aarch64.deb",
+      "SHA256": "4335d7f060650b0aabef545d1334c2f9f280223d5962e13c24a00ec934b794ba"
+    },
+    {
+      "Package": "libcrypt",
+      "Version": "0.2-6",
+      "Filename": "pool/main/libc/libcrypt/libcrypt_0.2-6_aarch64.deb",
+      "SHA256": "6c283eed576b98cc3568f99638156f8588f77d979579d03bef8683d6eb8601e1"
+    },
+    {
+      "Package": "libffi",
+      "Version": "3.8.2",
+      "Filename": "pool/main/libf/libffi/libffi_3.8.2_aarch64.deb",
+      "SHA256": "24e32ef321a2c8969cece066422d94928b1062f8fb4ed44b2e3d55bd85903863"
+    },
+    {
+      "Package": "liblzma",
+      "Version": "5.8.4",
+      "Filename": "pool/main/libl/liblzma/liblzma_5.8.4_aarch64.deb",
+      "SHA256": "44e95e6e60dddb3705e60a344a4f009a1085a210797342b721eaff41b44033c0"
+    },
+    {
+      "Package": "libsqlite",
+      "Version": "3.54.1-1",
+      "Filename": "pool/main/libs/libsqlite/libsqlite_3.54.1-1_aarch64.deb",
+      "SHA256": "661fb995f7215845007b222a85266ae99d9443e87e0604f8677edfd738e6b81a"
+    },
+    {
+      "Package": "ncurses-ui-libs",
+      "Version": "6.6.20260307+really6.5.20250830",
+      "Filename": "pool/main/n/ncurses-ui-libs/ncurses-ui-libs_6.6.20260307+really6.5.20250830_aarch64.deb",
+      "SHA256": "7393f369009be189b3d4ec1f9b16ebd57621d6a1b22949ae07685573950d1f37"
+    },
+    {
+      "Package": "python",
+      "Version": "3.14.10",
+      "Filename": "pool/main/p/python/python_3.14.10_aarch64.deb",
+      "SHA256": "1a5a300c8d844f2c18a3bb61cafbffb2e93fba9a7106ebe967f06c9628d1e434"
+    },
+    {
+      "Package": "python-pip",
+      "Version": "26.3-1",
+      "Filename": "pool/main/p/python-pip/python-pip_26.3-1_all.deb",
+      "SHA256": "c4ab1dd91a08ea7c9180be530bda56c57cfdf1ac17f6576c948224a5dc8806dc"
+    },
+    {
+      "Package": "zstd",
+      "Version": "1.6.0",
+      "Filename": "pool/main/z/zstd/zstd_1.6.0_aarch64.deb",
+      "SHA256": "c487af7d68664585cc5187330acc7a7a054614cb742fcbb1d8a62e214bb3368a"
     }
   ]
 }
