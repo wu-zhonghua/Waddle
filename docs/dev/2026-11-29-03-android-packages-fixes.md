@@ -1,6 +1,6 @@
 # 软件包收尾：pkg 装过 numpy 后 pip 提示一致、设备测试照样通过，卸载和全部清掉的提示说清楚（29-01、29-02 没做到的部分）
 
-- 状态：验收通过
+- 状态：验收不通过
 - 日期：2026-11-29
 - 上一份：[2026-11-29-02-android-packages](2026-11-29-02-android-packages.md)、[2026-11-29-01-android-python](2026-11-29-01-android-python.md)
 - 涉及：安卓
@@ -166,5 +166,5 @@ adb -s DEVICE_SERIAL shell am instrument --user 0 -w \
 - **29-02 已做到的功能照常（做到）**：国际版 `pkg install numpy nodejs ffmpeg unzip ssh` 用了 33 秒；ffmpeg 把「下载」里的测试视频转成 mp3；unzip 解开中文文件名的 zip，文件名正确；`node -e`、`npm install is-number` 后运行正常（[截图](screenshots/2026-11-29-03-accept-intl-pkg-install.png)、[截图](screenshots/2026-11-29-03-accept-intl-regression.png)）。SSH / SCP / git over ssh、强停和覆盖安装后保留，由第 1、4 步的设备测试覆盖。Codex 对话里装包、每条命令请用户允许，这次没有重做，沿用 29-02 的验收。
 - **构建、单测、lint（做到）**：国际版、国内版 × ARM64、x86_64 四种组合都跑了 `prepare-runtime.py` 和 `assembleDebug assembleDebugAndroidTest testDebugUnitTest lintDebug`，全部 BUILD SUCCESSFUL；lint 0 个错误（37 个警告，和之前一样）；宿主 Python 测试 8 项通过。
 - 没验的项：Fold7（没连，未验，需用户）；x86_64 只构建，没在设备上跑（CI 会跑）。
-- CI：推送后补。
-- 结论：**验收通过**。四处都做到了；29-01、29-02 没做到的项随这次一起复验，见这两份的「复验」。CI 要看推送后的 Android 运行，结果补在下面。
+- CI（`2277b349`）：[Android](https://github.com/wu-zhonghua/Waddle/actions/runs/46273461524) **失败**。两种构建、国内版两组设备测试通过；国际版两组失败。账号页两条（找不到「AI 模型 · 配置 Key 和模型」）是老问题，归 [2026-11-24-01](2026-11-24-01-android-ci-green-international.md)。**国际版 allow 组的 `pythonDraftRunsOnlyAfterConfirmation` 又失败了**，这次报 `Editor ai-command did not become ready (focus=true)`；国际版 deny 组和国内版两组里这条都通过。Desktop checks 这次没有触发（没改桌面端）。
+- 结论：**验收不通过**（推送前写的是验收通过，看到 CI 后改了）。前三处（pip 提示、旧终端、reset 文案）都做到了，本地设备测试也全部通过；第四处（GitHub 上 Python 命令确认用例在四组里都通过）没做到，国际版 allow 组仍然失败。没做到的部分另提 [2026-11-29-04](2026-11-29-04-android-ci-python-draft.md)。

@@ -1,6 +1,6 @@
 # 安卓版装上就能用 Python：终端里直接敲 python，pip 能装常用的纯 Python 库
 
-- 状态：验收通过
+- 状态：验收不通过
 - 日期：2026-11-29
 - 上一份：无
 - 涉及：安卓
@@ -173,5 +173,6 @@ adb -s DEVICE_SERIAL shell am instrument --user 0 -w \
 ### 复验（2026-11-29，随 [29-03](2026-11-29-03-android-packages-fixes.md)）
 
 - 上次没做到的是 CI：`pythonDraftRunsOnlyAfterConfirmation` 在 GitHub 国际版 allow 组失败。29-03 改了这条用例找编辑框和等焦点的方式。本地两种发行版共 6 次完整设备测试（包括装着 pkg 的 numpy、两个网络参数一起开的情况）都通过。另外，pkg 装过 numpy 后 Python 设备测试失败的问题也已经修好，见 29-03 的记录。
-- 其余各项上次已经在 App 里做到，这次没有变化。CI 结果见 29-03 的记录。
-- 结论：**验收通过**（以 29-03 记录里的 CI 为准）。
+- 其余各项上次已经在 App 里做到，这次没有变化。
+- CI（复验，`2277b349`）：[Android](https://github.com/wu-zhonghua/Waddle/actions/runs/46273461524) **失败**。两种构建、国内版两组设备测试通过；国际版两组失败。账号页两条（找不到「AI 模型 · 配置 Key 和模型」）是老问题，归 [2026-11-24-01](2026-11-24-01-android-ci-green-international.md)。**国际版 allow 组的 `pythonDraftRunsOnlyAfterConfirmation` 又失败了**，这次报 `Editor ai-command did not become ready (focus=true)`；国际版 deny 组和国内版两组里这条都通过。Desktop checks 这次没有触发（没改桌面端）。
+- 结论：**验收不通过**（推送前写的是验收通过，看到 CI 后改了）。本需求的功能都做到了，只差 CI 上这一条用例，另提 [2026-11-29-04](2026-11-29-04-android-ci-python-draft.md)。

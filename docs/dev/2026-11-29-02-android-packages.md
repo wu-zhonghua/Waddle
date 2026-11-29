@@ -194,4 +194,5 @@ pkg reset --yes
   2. 卸载 nodejs、reset 掉 ffmpeg 以后，用过这个命令的旧终端、另一个旧终端、新终端，都提示 `command not found`。**做到。**
   3. `pkg reset --yes` 说清清掉了什么、保留了什么；空环境再 reset 也有提示。**做到。**
 - 原来做到的功能抽查：装包、ffmpeg 转 mp3、unzip 中文 zip、node / npm、numpy、reset 后用户数据和 Codex 登录都在，都正常。
-- 结论：**验收通过**（以 29-03 记录里的 CI 为准）。
+- CI（复验，`2277b349`）：[Android](https://github.com/wu-zhonghua/Waddle/actions/runs/46273461524) **失败**。两种构建、国内版两组设备测试通过；国际版两组失败。账号页两条（找不到「AI 模型 · 配置 Key 和模型」）是老问题，归 [2026-11-24-01](2026-11-24-01-android-ci-green-international.md)。**国际版 allow 组的 `pythonDraftRunsOnlyAfterConfirmation` 又失败了**，这次报 `Editor ai-command did not become ready (focus=true)`；国际版 deny 组和国内版两组里这条都通过。Desktop checks 这次没有触发（没改桌面端）。本需求自己的用例（`PackageIntegrationTest` 等）在四组里都没有失败；剩下的失败分别归 24-01 和 29-01（29-04）。
+- 结论：**验收通过**。本需求要求的功能和上次没做到的三条都做到了；CI 上剩下的失败不是本需求的用例。
