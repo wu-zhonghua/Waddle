@@ -1,6 +1,6 @@
 # GitHub 上国际版设备测试里的「Python 命令确认」用例要稳定通过（29-01、29-03 没做到的部分）
 
-- 状态：已实现
+- 状态：验收通过
 - 日期：2026-11-29
 - 上一份：[2026-11-29-03-android-packages-fixes](2026-11-29-03-android-packages-fixes.md)、[2026-11-29-01-android-python](2026-11-29-01-android-python.md)
 - 涉及：安卓
@@ -125,5 +125,5 @@ adb -s DEVICE_SERIAL shell am instrument --user 0 -w \
 - **国内版「问 AI」（需要用户验）**：模拟器上国内版没有内置模型的 Key，点「问 AI」显示「先配置 AI 模型」（[截图](screenshots/2026-11-29-04-accept-dom-ask-ai.png)），**需要用户自己配 Key 验**，验收者没有填任何 Key。国内版的生成、编辑、回车 / 软键盘 / 按钮只运行一次，由上面国内版两组设备测试覆盖（测试用本地返回的建议，不调用真实 AI）。
 - **实现说明写清了原因和改动（做到）**：写了在小屏上复现到同样的报错、失败时控件树里没有编辑框，原因是编辑框被滚动区域裁掉后 App 没有把它滚回来；也写明了为什么只在国际版 allow 出现无法从历史 CI 完全证明。改动在 App 里（`CommandSheet.kt` 获得焦点、键盘或编辑框高度变化后把编辑框滚进可见区域），测试没有放宽断言、没有跳过，只是新增三条回归和 `promptEpoch` 检查。
 - 没验的项：Fold7（没连，未验，需用户）；国内版「问 AI」用真实内置模型（没 Key，需用户验）；x86_64 只构建，没在设备上跑（CI 会跑）。
-- CI：推送后补。
-- 结论：本地都做到了（小屏下新回归 10 遍失败 1 遍，记在上面）。「怎样算做好」第一条要看 GitHub 上的 Android 运行，结果补在下面，状态等 CI 结果再改。
+- CI（`cea76154`）：[Android](https://github.com/wu-zhonghua/Waddle/actions/runs/46279351994) 两种构建、国内版两组设备测试通过。国际版两组的结果仍是失败，但失败的只有账号页两条老问题（`accountsAreFullPageAndEachProviderHasConfiguration`、`accountsAndHelpAreReachableWithoutCreationEntries`，找不到「AI 模型 · 配置 Key 和模型」），归 [2026-11-24-01](2026-11-24-01-android-ci-green-international.md)。`pythonDraftRunsOnlyAfterConfirmation`、`pythonTracebackDiagnosisRunsEditedFixAfterConfirmation` 和新加的三条回归在四组里都没有失败（CI 的失败注解里只有账号页两条）。Desktop checks 没触发（没改桌面端）。
+- 结论：**验收通过**。CI 上四组里 Python 命令确认的两条用例和三条新回归都通过，失败的只有归 24-01 的账号页两条；国际版「问 AI」手动验过，生成的命令可编辑，回车或点「运行命令」都只运行一次。国内版用真实内置模型「问 AI」需用户配 Key 验，Fold7 没验。小屏下新回归 10 遍失败 1 遍（见上），CI 上没有出现，记录在这里，后面如果 CI 上再出现就另提需求。

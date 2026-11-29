@@ -41,10 +41,10 @@ Claude 侧用 `/dev` skill（[.claude/skills/dev/SKILL.md](../../.claude/skills/
 
 | 文档 | 标题 | 状态 | 上一份 |
 |---|---|---|---|
-| [2026-11-29-04-android-ci-python-draft](2026-11-29-04-android-ci-python-draft.md) | GitHub 上国际版设备测试里的「Python 命令确认」用例要稳定通过（29-01、29-03 没做到的部分） | 已实现 | [2026-11-29-03](2026-11-29-03-android-packages-fixes.md)、[2026-11-29-01](2026-11-29-01-android-python.md) |
-| [2026-11-29-03-android-packages-fixes](2026-11-29-03-android-packages-fixes.md) | 软件包收尾：pkg 装过 numpy 后 pip 提示一致、设备测试照样通过，卸载和全部清掉的提示说清楚（29-01、29-02 没做到的部分） | 验收不通过 | [2026-11-29-02](2026-11-29-02-android-packages.md)、[2026-11-29-01](2026-11-29-01-android-python.md) |
+| [2026-11-29-04-android-ci-python-draft](2026-11-29-04-android-ci-python-draft.md) | GitHub 上国际版设备测试里的「Python 命令确认」用例要稳定通过（29-01、29-03 没做到的部分） | 验收通过 | [2026-11-29-03](2026-11-29-03-android-packages-fixes.md)、[2026-11-29-01](2026-11-29-01-android-python.md) |
+| [2026-11-29-03-android-packages-fixes](2026-11-29-03-android-packages-fixes.md) | 软件包收尾：pkg 装过 numpy 后 pip 提示一致、设备测试照样通过，卸载和全部清掉的提示说清楚（29-01、29-02 没做到的部分） | 验收通过 | [2026-11-29-02](2026-11-29-02-android-packages.md)、[2026-11-29-01](2026-11-29-01-android-python.md) |
 | [2026-11-29-02-android-packages](2026-11-29-02-android-packages.md) | 安卓版能装软件包：一条命令装 Node、ffmpeg、SSH 等工具，Codex 也能自己装 | 验收通过 | 无（在 2026-11-29-01 之后做） |
-| [2026-11-29-01-android-python](2026-11-29-01-android-python.md) | 安卓版装上就能用 Python：终端里直接敲 python，pip 能装常用的纯 Python 库 | 验收不通过 | 无 |
+| [2026-11-29-01-android-python](2026-11-29-01-android-python.md) | 安卓版装上就能用 Python：终端里直接敲 python，pip 能装常用的纯 Python 库 | 验收通过 | 无 |
 | [2026-11-24-01-android-ci-green-international](2026-11-24-01-android-ci-green-international.md) | GitHub 上国际版设备测试也要全部通过（23-01、23-02 没做到的部分） | 待实现 | [2026-11-23-01](2026-11-23-01-android-ci-green.md)、[2026-11-23-02](2026-11-23-02-product-ui-redesign.md) |
 | [2026-11-23-04-website-all-platforms](2026-11-23-04-website-all-platforms.md) | 官网改成全平台：macOS、Windows、Linux 和安卓手机都能用的 AI 终端 | 验收通过 | 无（扩展 2026-11-23-03） |
 | [2026-11-23-03-website-framework](2026-11-23-03-website-framework.md) | Waddle 官网首页框架：默认英文、可切中文，样子跟 App 设计规范走 | 验收通过 | 无（在 2026-11-23-02 之后做） |
@@ -69,3 +69,5 @@ CI（2026-11-29，`2a25b287`）：Android 两种构建、国内版两组设备�
 验收（2026-11-29，29-03）：Codex 修完 29-03（pkg 装过 numpy 后 pip 提示一致、旧终端也提示找不到命令、reset 说清清掉和保留了什么、CI 上的 Python 命令确认用例），验收通过；29-01、29-02 没做到的项一起复验，推送前三份都写成了验收通过。两种发行版按 5 步顺序跑的设备测试全部通过（完整套各 74 项）。只用 Waddle_API_35，Fold7 没连；内置模型的项没有 Key，需用户验。CI 结果见 29-03 的记录。
 
 CI（`2277b349`）：国际版 allow 组的 `pythonDraftRunsOnlyAfterConfirmation` 又失败了（国际版 deny 组、国内版两组通过；账号页两条老问题归 24-01）。所以 **29-02 验收通过**，**29-01、29-03 验收不通过**，这一条另提 [2026-11-29-04](2026-11-29-04-android-ci-python-draft.md)。Python、pip、pkg 的功能本身在 App 里都做到了。
+
+验收（2026-11-29，29-04）：Codex 查到 CI 上那条 Python 命令确认用例失败的原因是命令编辑框在小屏上会被面板的滚动区域裁掉，App 没把它滚回来；改成获得焦点、键盘或编辑框高度变化后把编辑框滚进可见区域，加了三条回归。本地两种发行版原尺寸完整套各 77 项 0 失败，小屏（320x640、160dpi）复现用例 10 遍里新回归失败 1 遍，记在 29-04。国际版「问 AI」手动验过：命令可编辑，回车、点「运行命令」都只运行一次；国内版没 Key，需用户验。CI（`cea76154`）：Python 命令确认用例和新回归在四组都通过，失败的只有归 24-01 的账号页两条。所以 **29-01、29-03、29-04 都验收通过**。

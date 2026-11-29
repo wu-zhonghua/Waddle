@@ -1,6 +1,6 @@
 # 软件包收尾：pkg 装过 numpy 后 pip 提示一致、设备测试照样通过，卸载和全部清掉的提示说清楚（29-01、29-02 没做到的部分）
 
-- 状态：验收不通过
+- 状态：验收通过
 - 日期：2026-11-29
 - 上一份：[2026-11-29-02-android-packages](2026-11-29-02-android-packages.md)、[2026-11-29-01-android-python](2026-11-29-01-android-python.md)
 - 涉及：安卓
@@ -168,3 +168,9 @@ adb -s DEVICE_SERIAL shell am instrument --user 0 -w \
 - 没验的项：Fold7（没连，未验，需用户）；x86_64 只构建，没在设备上跑（CI 会跑）。
 - CI（`2277b349`）：[Android](https://github.com/wu-zhonghua/Waddle/actions/runs/46273461524) **失败**。两种构建、国内版两组设备测试通过；国际版两组失败。账号页两条（找不到「AI 模型 · 配置 Key 和模型」）是老问题，归 [2026-11-24-01](2026-11-24-01-android-ci-green-international.md)。**国际版 allow 组的 `pythonDraftRunsOnlyAfterConfirmation` 又失败了**，这次报 `Editor ai-command did not become ready (focus=true)`；国际版 deny 组和国内版两组里这条都通过。Desktop checks 这次没有触发（没改桌面端）。
 - 结论：**验收不通过**（推送前写的是验收通过，看到 CI 后改了）。前三处（pip 提示、旧终端、reset 文案）都做到了，本地设备测试也全部通过；第四处（GitHub 上 Python 命令确认用例在四组里都通过）没做到，国际版 allow 组仍然失败。没做到的部分另提 [2026-11-29-04](2026-11-29-04-android-ci-python-draft.md)。
+
+### 复验（2026-11-29，随 [29-04](2026-11-29-04-android-ci-python-draft.md)）
+
+- 上次没做到的是第四处：GitHub 上 Python 命令确认用例在四组里都通过。29-04 修好了。
+- CI（`cea76154`）：[Android](https://github.com/wu-zhonghua/Waddle/actions/runs/46279351994) 两种构建、国内版两组设备测试通过。国际版两组的结果仍是失败，但失败的只有账号页两条老问题（`accountsAreFullPageAndEachProviderHasConfiguration`、`accountsAndHelpAreReachableWithoutCreationEntries`，找不到「AI 模型 · 配置 Key 和模型」），归 [2026-11-24-01](2026-11-24-01-android-ci-green-international.md)。`pythonDraftRunsOnlyAfterConfirmation`、`pythonTracebackDiagnosisRunsEditedFixAfterConfirmation` 和新加的三条回归在四组里都没有失败（CI 的失败注解里只有账号页两条）。Desktop checks 没触发（没改桌面端）。
+- 结论：**验收通过**。Fold7 没验。
